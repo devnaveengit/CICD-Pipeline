@@ -40,7 +40,7 @@ jobs:
      steps:
 
       - name: Checkout Full Git History
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -65,7 +65,12 @@ jobs:
           sf --version
           
       - name: Install dependencies
-        run: npm ci
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
 
       - name: Run Jest tests
         run: npm test -- --ci    
