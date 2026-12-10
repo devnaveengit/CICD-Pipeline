@@ -1,0 +1,4 @@
+rules:
+  pmd:
+    ApexDoc:
+      disabled: true
