@@ -63,6 +63,53 @@ jobs:
         run: |
           npm install --global @salesforce/cli
           sf --version
+      - name: Verify Changed LWC Components Have Tests
+        run: |
+          # Get all added, copied, modified, or renamed files
+          # PR   -> compare against the target branch
+          # Push -> compare against the commit before the push
+          if [ "${{ github.event_name }}" == "pull_request" ]; then
+            BASE="origin/${{ github.base_ref }}"
+          else
+            BASE="${{ github.event.before }}"
+            # New branch push has no 'before' commit; fall back to previous commit
+            if [ -z "$BASE" ] || [ "$BASE" == "0000000000000000000000000000000000000000" ]; then
+              BASE="HEAD~1"
+            fi
+          fi
+          echo "Comparing changes against: $BASE"
+          CHANGED_FILES=$(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD)
+
+          # Extract unique LWC component directory paths (works across any package directory)
+          CHANGED_LWCS=$(echo "$CHANGED_FILES" | grep -E '.*/lwc/[^/]+/' | sed -E 's|(.*/lwc/[^/]+)/.*|\1|' | sort -u)
+
+          if [ -z "$CHANGED_LWCS" ]; then
+            echo "✅ No LWC components were modified in this PR."
+            exit 0
+          fi
+
+          MISSING_TESTS=0
+          for dir in $CHANGED_LWCS; do
+            comp_name=$(basename "$dir")
+
+            # Skip shared mocks or deleted directories
+            if [[ "$comp_name" == "__mocks__" ]] || [ ! -d "$dir" ]; then
+              continue
+            fi
+
+            # Verify __tests__ folder exists and has at least one .test.js file
+            if [ ! -d "$dir/__tests__" ] || [ -z "$(ls -A "$dir/__tests__"/*.test.js 2>/dev/null)" ]; then
+              echo "❌ Missing Jest test for modified LWC: $comp_name ($dir)"
+              MISSING_TESTS=1
+            else
+              echo "✅ Found Jest test for: $comp_name"
+            fi
+          done
+
+          if [ $MISSING_TESTS -eq 1 ]; then
+            echo "Build failed: One or more modified LWC components are missing unit tests."
+            exit 1
+          fi    
           
       - name: Install dependencies
         run: |
