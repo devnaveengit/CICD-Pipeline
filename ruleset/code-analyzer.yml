@@ -1,0 +1,6 @@
+rules:
+  pmd:
+    ApexDoc:
+      disabled: true
+    OperationWithLimitsInLoop:
+      severity: High
