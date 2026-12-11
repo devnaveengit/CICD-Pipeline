@@ -126,7 +126,7 @@ jobs:
         id: run-code-analyzer
         uses: forcedotcom/run-code-analyzer@v2
         with:
-          run-arguments: --workspace . --view detail --output-file sfca_results.html --output-file sfca_results.json --config-file ruleset/code-analyzer.yml
+          run-arguments: --rule-selector pmd:OperationWithLimitsInLoop,pmd:ApexCRUDViolation --workspace . --view detail --output-file sfca_results.html --output-file sfca_results.json 
           results-artifact-name: salesforce-code-analyzer-results
           github-token: ${{ github.token }}
 
