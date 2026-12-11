@@ -1,5 +1,4 @@
 import { createElement } from '@lwc/engine-dom';
-import { sum } from '../sum';
 import TestComponent from 'c/testComponent';
 
 describe('c-test-component', () => {
