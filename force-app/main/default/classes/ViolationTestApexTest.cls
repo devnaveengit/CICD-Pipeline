@@ -6,7 +6,7 @@ private class ViolationTestApexTest {
 
     Account acc = new Account();
     acc.Name = 'Test Name';
-    insert acc; 
+    insert acc;
 
     ViolationTestApex.updateAccounts();
   }
