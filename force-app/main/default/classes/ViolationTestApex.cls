@@ -6,7 +6,8 @@ public with sharing class ViolationTestApex {
     List<Account> accList = [SELECT Id, Name FROM Account LIMIT 10];
 
     for (Account each : accList) {
-      Account acc = each.Id;
+      Account acc = new Account();
+      acc.Id = each.Id;
                  acc.Name = each.Name;
       system.debug('Account ==> ' + acc);}
     update accList;
