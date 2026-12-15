@@ -194,6 +194,18 @@ jobs:
             --alias target-org \
             --set-default \
             --sfdx-url-stdin
+            
+      - name: Run Tests from File
+        run: |
+          TESTS=$(tr '\n' ' ' < specified-tests.txt | xargs)
+          sf project deploy start \
+            --target-org target-org \
+            --source-dir force-app \
+            --dry-run \
+            --test-level RunSpecifiedTests \
+            --tests $TESTS \
+            --wait 30
+
 
       - name: Generate Delta Package
         run: |
@@ -207,16 +219,7 @@ jobs:
           echo "====== Delta Components for ${{ env.ENV_NAME }} ======"
           cat delta/package/package.xml
 
-      - name: Run Tests from File
-        run: |
-          TESTS=$(tr '\n' ' ' < specified-tests.txt | xargs)
-          sf project deploy start \
-            --target-org target-org \
-            --source-dir force-app \
-            --dry-run \
-            --test-level RunSpecifiedTests \
-            --tests $TESTS \
-            --wait 30
+      
 
       - name: Validate Delta (${{ env.ENV_NAME }})
         if: github.event_name == 'pull_request'
