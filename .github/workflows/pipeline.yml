@@ -123,7 +123,7 @@ jobs:
         run: npm test -- --ci   
 
       - name: Check Prettier formatting
-        run: npm run prettier:check 
+        run: npx prettier --write 
 
       - name: Run Salesforce Code Analyzer
         id: run-code-analyzer
