@@ -1,6 +1,6 @@
 rules:
   pmd:
-    ApexDoc:
+    ApexCRUDViolation:
       disabled: true
     OperationWithLimitsInLoop:
       severity: High
