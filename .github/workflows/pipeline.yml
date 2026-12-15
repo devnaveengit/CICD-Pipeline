@@ -123,12 +123,7 @@ jobs:
         run: npm test -- --ci   
 
       - name: Check Prettier formatting
-        run: |
-          yarn
-          yarn prettier . --write
-        uses: autofix-ci/action@v1
-        with:
-          commit-message: "Apply Prettier format"
+        run: npm run prettier:verify 
 
       - name: Run Salesforce Code Analyzer
         id: run-code-analyzer
