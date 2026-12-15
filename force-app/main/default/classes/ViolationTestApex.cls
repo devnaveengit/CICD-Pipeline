@@ -8,8 +8,9 @@ public with sharing class ViolationTestApex {
     for (Account each : accList) {
       Account acc = new Account();
       acc.Id = each.Id;
-                 acc.Name = each.Name;
-      system.debug('Account ==> ' + acc);}
+      acc.Name = each.Name;
+      system.debug('Account ==> ' + acc);
+    }
     update accList;
   }
 }
