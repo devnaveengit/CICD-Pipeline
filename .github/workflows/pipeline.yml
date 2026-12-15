@@ -120,13 +120,16 @@ jobs:
           fi
 
       - name: Run Jest tests
-        run: npm test -- --ci    
+        run: npm test -- --ci   
+
+      - name: Check Prettier formatting
+        run: npm run prettier:correct 
 
       - name: Run Salesforce Code Analyzer
         id: run-code-analyzer
         uses: forcedotcom/run-code-analyzer@v2
         with:
-          run-arguments: --config-file ./ruleset/code-analyzer.yml --rule-selector pmd:OperationWithLimitsInLoop,pmd:ApexCRUDViolation --workspace . --view detail --output-file sfca_results.html --output-file sfca_results.json 
+          run-arguments: --config-file ./ruleset/code-analyzer.yml --rule-selector "pmd:(1,2)" --rule-selector "eslint:Recommended" --workspace . --view detail --output-file sfca_results.html --output-file sfca_results.json 
           results-artifact-name: salesforce-code-analyzer-results
           github-token: ${{ github.token }}
 
@@ -136,6 +139,7 @@ jobs:
           steps.run-code-analyzer.outputs.num-sev1-violations-in-changed-files > 0 ||
           steps.run-code-analyzer.outputs.num-sev2-violations-in-changed-files > 0
         run: exit 1
+
 
       - name: Install sfdx-git-delta
         run: echo y | sf plugins install sfdx-git-delta
