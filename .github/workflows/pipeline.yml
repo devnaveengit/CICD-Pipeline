@@ -210,6 +210,148 @@ jobs:
           echo "====== Delta Components for ${{ env.ENV_NAME }} ======"
           cat delta/package/package.xml
 
+      - name: Check that every changed Flow has a FlowTest file
+        run: |
+          CHANGED_FLOWS=$(git diff --name-only origin/${{ github.base_ref }}...HEAD -- '**/flows/*.flow-meta.xml')
+          
+          if [ -z "$CHANGED_FLOWS" ]; then
+            echo "No flows modified."
+            exit 0
+          fi
+
+          MISSING=0
+          for FILE in $CHANGED_FLOWS; do
+            FLOW_NAME=$(basename "$FILE" .flow-meta.xml)
+            if ! grep -rnq "<flowApiName>${FLOW_NAME}</flowApiName>" force-app/main/default/flowtests/ 2>/dev/null; then
+              echo "❌ Missing FlowTest for modified flow: $FLOW_NAME"
+              MISSING=1
+            else
+              echo "✅ FlowTest found for: $FLOW_NAME"
+            fi
+          done
+
+          if [ $MISSING -eq 1 ]; then
+            exit 1
+          fi
+
+      - name: Run Flow Tests for Modified Flows
+        run: |
+          if [ "${{ github.event_name }}" == "pull_request" ]; then
+            BASE="origin/${{ github.base_ref }}"
+          else
+            BASE="${{ github.event.before }}"
+            if [ -z "$BASE" ] || [ "$BASE" == "0000000000000000000000000000000000000000" ]; then
+              BASE="HEAD~1"
+            fi
+          fi
+          CHANGED_FLOWS=$(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD -- '*.flow-meta.xml')
+
+          if [ -z "$CHANGED_FLOWS" ]; then
+            echo "No flows modified. Skipping flow tests."
+            exit 0
+          fi
+
+          FAILED=0
+          for FILE in $CHANGED_FLOWS; do
+            FLOW_NAME=$(basename "$FILE" .flow-meta.xml)
+
+            # Only run if this flow has at least one FlowTest in the repo
+            if ! grep -rlq "<flowApiName>${FLOW_NAME}</flowApiName>" force-app/main/default/flowtests/ 2>/dev/null; then
+              echo "⏭️  No FlowTest found for $FLOW_NAME. Skipping."
+              continue
+            fi
+
+            echo "🧪 Running flow tests for: $FLOW_NAME"
+            if ! sf flow run test \
+                --target-org target-org \
+                --test-level RunSpecifiedTests \
+                --class-names "$FLOW_NAME" \
+                --synchronous \
+                --result-format human; then
+              FAILED=1
+            fi
+          done
+
+          if [ $FAILED -eq 1 ]; then
+            echo "Build failed: one or more flow tests failed."
+            exit 1
+          fi
+
+      # Checks that every changed (non-screen) flow has at least 75% element
+      # coverage in the target org. Coverage is read from the Tooling API
+      # objects FlowTestCoverage / FlowElementTestCoverage, which is the same
+      # data Salesforce uses for its 75% flow coverage rule.
+      - name: Check Flow Coverage (min 75%)
+        env:
+          MIN_FLOW_COVERAGE: 75
+        run: |
+          if [ "${{ github.event_name }}" == "pull_request" ]; then
+            BASE="origin/${{ github.base_ref }}"
+          else
+            BASE="${{ github.event.before }}"
+            if [ -z "$BASE" ] || [ "$BASE" == "0000000000000000000000000000000000000000" ]; then
+              BASE="HEAD~1"
+            fi
+          fi
+          CHANGED_FLOWS=$(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD -- '*.flow-meta.xml')
+
+          if [ -z "$CHANGED_FLOWS" ]; then
+            echo "No flows modified. Skipping flow coverage check."
+            exit 0
+          fi
+
+          tq() { sf data query --use-tooling-api --target-org target-org --json --query "$1" | jq -c '.result.records'; }
+
+          FAILED=0
+          for FILE in $CHANGED_FLOWS; do
+            FLOW_NAME=$(basename "$FILE" .flow-meta.xml)
+
+            # Screen flows are exempt from the coverage requirement
+            if grep -q '<processType>Flow</processType>' "$FILE"; then
+              echo "⏭️  $FLOW_NAME is a screen flow. Coverage not required."
+              continue
+            fi
+
+            VERSION_ID=$(tq "SELECT Id FROM Flow WHERE Definition.DeveloperName = '$FLOW_NAME' AND Status = 'Active' ORDER BY VersionNumber DESC LIMIT 1" | jq -r '.[0].Id // empty')
+            if [ -z "$VERSION_ID" ]; then
+              VERSION_ID=$(tq "SELECT Id FROM Flow WHERE Definition.DeveloperName = '$FLOW_NAME' ORDER BY VersionNumber DESC LIMIT 1" | jq -r '.[0].Id // empty')
+            fi
+            if [ -z "$VERSION_ID" ]; then
+              echo "⚠️  $FLOW_NAME not found in ${{ env.ENV_NAME }} org (new flow). Coverage can only be measured after it is deployed."
+              continue
+            fi
+
+            COVERAGE=$(tq "SELECT Id, NumElementsCovered, NumElementsNotCovered FROM FlowTestCoverage WHERE FlowVersionId = '$VERSION_ID'")
+            if [ "$(echo "$COVERAGE" | jq 'length')" -eq 0 ]; then
+              echo "❌ $FLOW_NAME: 0% coverage (no test covers this flow)"
+              FAILED=1
+              continue
+            fi
+
+            TOTAL=$(echo "$COVERAGE" | jq '[.[] | .NumElementsCovered + .NumElementsNotCovered] | max')
+            IDS=$(echo "$COVERAGE" | jq -r '[.[].Id | "'"'"'\(.)'"'"'"] | join(",")')
+            COVERED=$(tq "SELECT ElementName FROM FlowElementTestCoverage WHERE FlowTestCoverageId IN ($IDS)" | jq '[.[].ElementName] | unique | length')
+
+            if [ "$TOTAL" -eq 0 ]; then
+              PERCENT=100
+            else
+              PERCENT=$(( COVERED * 100 / TOTAL ))
+            fi
+
+            if [ "$PERCENT" -lt "$MIN_FLOW_COVERAGE" ]; then
+              echo "❌ $FLOW_NAME: ${PERCENT}% coverage ($COVERED/$TOTAL elements), minimum is ${MIN_FLOW_COVERAGE}%"
+              FAILED=1
+            else
+              echo "✅ $FLOW_NAME: ${PERCENT}% coverage ($COVERED/$TOTAL elements)"
+            fi
+          done
+
+          if [ $FAILED -eq 1 ]; then
+            echo "Build failed: one or more flows are below ${MIN_FLOW_COVERAGE}% coverage."
+            exit 1
+          fi
+     
+     
       # Reads specified-tests.txt (repo root). Class names may be separated by
       # commas, spaces or new lines; lines starting with # are ignored.
       # If the file is missing or blank, the branch's default TEST_LEVEL is used.
