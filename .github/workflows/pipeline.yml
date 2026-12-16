@@ -351,9 +351,15 @@ jobs:
               continue
             fi
 
-            TOTAL=$(echo "$COVERAGE" | jq '[.[] | .NumElementsCovered + .NumElementsNotCovered] | max')
+            # Total = executable elements in this flow version's own metadata.
+            # (NumElementsCovered + NumElementsNotCovered on FlowTestCoverage
+            # counts more than the named elements FlowElementTestCoverage
+            # records, so using it as the denominator understates coverage.)
+            ELEMENT_TYPES='["actionCalls","apexPluginCalls","assignments","collectionProcessors","customErrors","decisions","loops","orchestratedStages","recordCreates","recordDeletes","recordLookups","recordRollbacks","recordUpdates","screens","steps","subflows","transforms","waits"]'
+            ELEMENTS=$(tq "SELECT Metadata FROM Flow WHERE Id = '$VERSION_ID'" | jq -c --argjson t "$ELEMENT_TYPES" '[.[0].Metadata | to_entries[] | select(.key as $k | $t | index($k)) | .value // [] | .[].name] | unique')
+            TOTAL=$(echo "$ELEMENTS" | jq 'length')
             IDS=$(echo "$COVERAGE" | jq -r '[.[].Id | "'"'"'\(.)'"'"'"] | join(",")')
-            COVERED=$(tq "SELECT ElementName FROM FlowElementTestCoverage WHERE FlowTestCoverageId IN ($IDS)" | jq '[.[].ElementName] | unique | length')
+            COVERED=$(tq "SELECT ElementName FROM FlowElementTestCoverage WHERE FlowTestCoverageId IN ($IDS)" | jq --argjson e "$ELEMENTS" '[.[].ElementName | select(. as $n | $e | index($n))] | unique | length')
 
             if [ "$TOTAL" -eq 0 ]; then
               PERCENT=100
