@@ -210,20 +210,40 @@ jobs:
           echo "====== Delta Components for ${{ env.ENV_NAME }} ======"
           cat delta/package/package.xml
 
-      
+      # Reads specified-tests.txt (repo root). Class names may be separated by
+      # commas, spaces or new lines; lines starting with # are ignored.
+      # If the file is missing or blank, the branch's default TEST_LEVEL is used.
+      - name: Read Specified Tests
+        run: |
+          SPECIFIED_TESTS=""
+          if [ -f specified-tests.txt ]; then
+            SPECIFIED_TESTS=$(sed -e 's/#.*//' -e 's/\r//g' specified-tests.txt | tr ',' ' ' | xargs)
+          fi
+          echo "SPECIFIED_TESTS=$SPECIFIED_TESTS" >> $GITHUB_ENV
+          if [ -n "$SPECIFIED_TESTS" ]; then
+            echo "🧪 Running specified tests: $SPECIFIED_TESTS"
+          else
+            echo "ℹ️ specified-tests.txt is blank. Using default test level: ${{ env.TEST_LEVEL }}"
+          fi
 
       - name: Validate Delta (${{ env.ENV_NAME }})
         if: github.event_name == 'pull_request'
         run: |
           if grep -q '<members>' delta/package/package.xml; then
-            VALIDATE_TEST_LEVEL=${{ env.TEST_LEVEL }}
-            if [ "$VALIDATE_TEST_LEVEL" == "NoTestRun" ]; then
-              VALIDATE_TEST_LEVEL="RunLocalTests"
+            if [ -n "$SPECIFIED_TESTS" ]; then
+              TEST_ARGS=(--test-level RunSpecifiedTests)
+              for t in $SPECIFIED_TESTS; do TEST_ARGS+=(--tests "$t"); done
+            else
+              VALIDATE_TEST_LEVEL=${{ env.TEST_LEVEL }}
+              if [ "$VALIDATE_TEST_LEVEL" == "NoTestRun" ]; then
+                VALIDATE_TEST_LEVEL="RunLocalTests"
+              fi
+              TEST_ARGS=(--test-level "$VALIDATE_TEST_LEVEL")
             fi
             sf project deploy validate \
               --manifest delta/package/package.xml \
               --target-org target-org \
-              --test-level $VALIDATE_TEST_LEVEL \
+              "${TEST_ARGS[@]}" \
               --wait 60
           else
             echo "No Salesforce metadata changes found. Skipping validation."
@@ -233,10 +253,16 @@ jobs:
         if: github.event_name == 'push'
         run: |
           if grep -q '<members>' delta/package/package.xml; then
+            if [ -n "$SPECIFIED_TESTS" ]; then
+              TEST_ARGS=(--test-level RunSpecifiedTests)
+              for t in $SPECIFIED_TESTS; do TEST_ARGS+=(--tests "$t"); done
+            else
+              TEST_ARGS=(--test-level "${{ env.TEST_LEVEL }}")
+            fi
             sf project deploy start \
               --manifest delta/package/package.xml \
               --target-org target-org \
-              --test-level ${{ env.TEST_LEVEL }} \
+              "${TEST_ARGS[@]}" \
               --wait 60
           else
             echo "No Salesforce metadata changes found. Skipping deployment."
