@@ -146,7 +146,7 @@ jobs:
         id: run-code-analyzer
         uses: forcedotcom/run-code-analyzer@v2
         with:
-          run-arguments: --config-file ./ruleset/code-analyzer.yml --rule-selector "pmd:(1,2)" --rule-selector "eslint:Recommended" --workspace . --view detail --output-file sfca_results.html --output-file sfca_results.json 
+          run-arguments: --config-file ./ruleset/code-analyzer.yml --workspace . --view detail --output-file sfca_results.html --output-file sfca_results.json 
           results-artifact-name: salesforce-code-analyzer-results
           github-token: ${{ github.token }}
 

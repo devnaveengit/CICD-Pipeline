@@ -1,6 +1,26 @@
+engines:
+  pmd:
+    disable_engine: false
+  eslint:
+    disable_engine: false
+  # Disable other engines if you only want PMD and ESLint to run by default
+  retire-js:
+    disable_engine: true
+  regex:
+    disable_engine: true
+  flow:
+    disable_engine: false
+
 rules:
   pmd:
+    # Ensure all Severity 1 (Critical) & 2 (High) PMD rules have the "Recommended" tag
     ApexCRUDViolation:
-      disabled: true
+      severity: 1
+      tags: ["Recommended", "Security"]
+    ApexSOQLInjection:
+      severity: 1
+      tags: ["Recommended", "Security"]
     OperationWithLimitsInLoop:
-      severity: High
+      severity: 2
+      tags: ["Recommended", "Performance"]
+    # ... add remaining severity 1 & 2 PMD rules here
