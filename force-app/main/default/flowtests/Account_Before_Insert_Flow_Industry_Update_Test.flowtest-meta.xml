@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <FlowTest xmlns="http://soap.sforce.com/2006/04/metadata">
     <flowApiName>Account_Before_Insert_Flow</flowApiName>
     <flowTestFlowVersions>
@@ -12,7 +12,8 @@
             <leftValueReference>$Record</leftValueReference>
             <type>InputTriggeringRecordInitial</type>
             <value>
-                <sobjectValue>{&quot;Name&quot;:&quot;Test Account&quot;,&quot;OwnerId&quot;:&quot;005dN00000FcQ2TQAV&quot;,&quot;attributes&quot;:{&quot;type&quot;:{&quot;value&quot;:&quot;Account&quot;}}}</sobjectValue>
+                <sobjectValue
+        >{&quot;Name&quot;:&quot;Test Account&quot;,&quot;OwnerId&quot;:&quot;005dN00000FcQ2TQAV&quot;,&quot;attributes&quot;:{&quot;type&quot;:{&quot;value&quot;:&quot;Account&quot;}}}</sobjectValue>
             </value>
         </parameters>
     </testPoints>
