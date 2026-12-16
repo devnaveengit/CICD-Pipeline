@@ -13,14 +13,16 @@ engines:
 
 rules:
   pmd:
-    # Ensure all Severity 1 (Critical) & 2 (High) PMD rules have the "Recommended" tag
+    # The CI workflow runs ONLY rules tagged "Pipeline" (--rule-selector Pipeline).
+    # To add a rule to the pipeline, list it here and include "Pipeline" in its tags.
+    # Note: "tags" replaces the rule's default tags, so keep any you still want.
     ApexCRUDViolation:
       severity: 1
-      tags: ["Recommended", "Security"]
+      tags: ["Pipeline", "Recommended", "Security"]
     ApexSOQLInjection:
       severity: 1
-      tags: ["Recommended", "Security"]
+      tags: ["Pipeline", "Recommended", "Security"]
     OperationWithLimitsInLoop:
       severity: 2
-      tags: ["Recommended", "Performance"]
+      tags: ["Pipeline", "Recommended", "Performance"]
     # ... add remaining severity 1 & 2 PMD rules here
