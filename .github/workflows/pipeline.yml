@@ -210,6 +210,34 @@ jobs:
           echo "====== Delta Components for ${{ env.ENV_NAME }} ======"
           cat delta/package/package.xml
 
+      - name: Check that every changed Flow has a FlowTest file
+        run: |
+          CHANGED_FLOWS=$(git diff --name-only origin/${{ github.base_ref }}...HEAD -- '**/flows/*.flow-meta.xml')
+          
+          if [ -z "$CHANGED_FLOWS" ]; then
+            echo "No flows modified."
+            exit 0
+          fi
+
+          MISSING=0
+          for FILE in $CHANGED_FLOWS; do
+            FLOW_NAME=$(basename "$FILE" .flow-meta.xml)
+            if ! grep -rnq "<flowApiName>${FLOW_NAME}</flowApiName>" force-app/main/default/flowtests/ 2>/dev/null; then
+              echo "❌ Missing FlowTest for modified flow: $FLOW_NAME"
+              MISSING=1
+            else
+              echo "✅ FlowTest found for: $FLOW_NAME"
+            fi
+          done
+
+          if [ $MISSING -eq 1 ]; then
+            exit 1
+          fi
+
+      - name: Run All Local Flow Tests
+        run: sf flow run test --test-level RunLocalTests --synchronous --result-format human
+     
+     
       # Reads specified-tests.txt (repo root). Class names may be separated by
       # commas, spaces or new lines; lines starting with # are ignored.
       # If the file is missing or blank, the branch's default TEST_LEVEL is used.
