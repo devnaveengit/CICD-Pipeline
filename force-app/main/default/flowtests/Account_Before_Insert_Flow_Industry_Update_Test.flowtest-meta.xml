@@ -29,6 +29,6 @@
         </assertions>
         <elementApiName>Finish</elementApiName>
         <isUseMockOutput>false</isUseMockOutput>
-    </testPoints>
+    </testPoints> 
     <testType>WithAssertion</testType>
 </FlowTest>
