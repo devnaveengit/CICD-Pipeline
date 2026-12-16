@@ -24,5 +24,10 @@ rules:
       tags: ["Pipeline", "Recommended", "Security"]
     OperationWithLimitsInLoop:
       severity: 2
+<<<<<<< HEAD
       tags: ["Pipeline", "Recommended", "Performance"]
     # ... add remaining severity 1 & 2 PMD rules here
+=======
+      tags: ["Recommended", "Performance"]
+    # ... add remaining severity 1 & 2 PMD rules here
+>>>>>>> 79fc85f5ab79d5ac9737eabc78767c77cb127dc1
