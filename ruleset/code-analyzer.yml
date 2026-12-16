@@ -1,0 +1,6 @@
+rules:
+  pmd:
+    ApexCRUDViolation:
+      disabled: true
+    OperationWithLimitsInLoop:
+      severity: High

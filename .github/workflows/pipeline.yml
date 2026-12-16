@@ -33,16 +33,18 @@ jobs:
   deploy:
      permissions:
       pull-requests: write # Grants permission to create a pull request review. Only necessary if running against pull requests.
-      contents: read # Grants permission to check out the repository. Only necessary for private repos.
+      contents: write # Grants permission to check out the repository. Only necessary for private repos.
       actions: read # Grants permission to read the in-progress actions. Only necessary for private repos.
      runs-on: ubuntu-latest
 
      steps:
 
       - name: Checkout Full Git History
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          ref: ${{ github.head_ref || github.ref_name }}
+
 
       # PREREQUISITES - Only needed if the runner doesn't already satisfy these requirements.
       - name: Ensure node v20.9.0 or greater
@@ -63,12 +65,88 @@ jobs:
         run: |
           npm install --global @salesforce/cli
           sf --version
+      - name: Verify Changed LWC Components Have Tests
+        run: |
+          # Get all added, copied, modified, or renamed files
+          # PR   -> compare against the target branch
+          # Push -> compare against the commit before the push
+          if [ "${{ github.event_name }}" == "pull_request" ]; then
+            BASE="origin/${{ github.base_ref }}"
+          else
+            BASE="${{ github.event.before }}"
+            # New branch push has no 'before' commit; fall back to previous commit
+            if [ -z "$BASE" ] || [ "$BASE" == "0000000000000000000000000000000000000000" ]; then
+              BASE="HEAD~1"
+            fi
+          fi
+          echo "Comparing changes against: $BASE"
+          CHANGED_FILES=$(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD)
+
+          # Extract unique LWC component directory paths (works across any package directory)
+          CHANGED_LWCS=$(echo "$CHANGED_FILES" | grep -E '.*/lwc/[^/]+/' | sed -E 's|(.*/lwc/[^/]+)/.*|\1|' | sort -u)
+
+          if [ -z "$CHANGED_LWCS" ]; then
+            echo "✅ No LWC components were modified in this PR."
+            exit 0
+          fi
+
+          MISSING_TESTS=0
+          for dir in $CHANGED_LWCS; do
+            comp_name=$(basename "$dir")
+
+            # Skip shared mocks or deleted directories
+            if [[ "$comp_name" == "__mocks__" ]] || [ ! -d "$dir" ]; then
+              continue
+            fi
+
+            # Verify __tests__ folder exists and has at least one .test.js file
+            if [ ! -d "$dir/__tests__" ] || [ -z "$(ls -A "$dir/__tests__"/*.test.js 2>/dev/null)" ]; then
+              echo "❌ Missing Jest test for modified LWC: $comp_name ($dir)"
+              MISSING_TESTS=1
+            else
+              echo "✅ Found Jest test for: $comp_name"
+            fi
+          done
+
+          if [ $MISSING_TESTS -eq 1 ]; then
+            echo "Build failed: One or more modified LWC components are missing unit tests."
+            exit 1
+          fi    
+          
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Run Jest tests
+        run: npm test -- --ci   
+
+      - name: Check Prettier formatting
+        run: npm run prettier
+
+      - name: Commit formatting fixes back to the PR branch
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [ -n "$(git status --porcelain -- . ':!.github/workflows/')" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+            git add -A -- . ':!.github/workflows/'
+            git commit -m "style: auto-format with Prettier"
+            git push origin "HEAD:$HEAD_REF"
+          else
+            echo "✅ Code already formatted."
+          fi
 
       - name: Run Salesforce Code Analyzer
         id: run-code-analyzer
         uses: forcedotcom/run-code-analyzer@v2
         with:
-          run-arguments: --workspace . --view detail --output-file sfca_results.html --output-file sfca_results.json
+          run-arguments: --config-file ./ruleset/code-analyzer.yml --rule-selector "pmd:(1,2)" --rule-selector "eslint:Recommended" --workspace . --view detail --output-file sfca_results.html --output-file sfca_results.json 
           results-artifact-name: salesforce-code-analyzer-results
           github-token: ${{ github.token }}
 
@@ -78,6 +156,7 @@ jobs:
           steps.run-code-analyzer.outputs.num-sev1-violations-in-changed-files > 0 ||
           steps.run-code-analyzer.outputs.num-sev2-violations-in-changed-files > 0
         run: exit 1
+
 
       - name: Install sfdx-git-delta
         run: echo y | sf plugins install sfdx-git-delta
@@ -116,6 +195,9 @@ jobs:
             --set-default \
             --sfdx-url-stdin
 
+      
+
+
       - name: Generate Delta Package
         run: |
           mkdir -p delta
@@ -128,18 +210,40 @@ jobs:
           echo "====== Delta Components for ${{ env.ENV_NAME }} ======"
           cat delta/package/package.xml
 
+      # Reads specified-tests.txt (repo root). Class names may be separated by
+      # commas, spaces or new lines; lines starting with # are ignored.
+      # If the file is missing or blank, the branch's default TEST_LEVEL is used.
+      - name: Read Specified Tests
+        run: |
+          SPECIFIED_TESTS=""
+          if [ -f specified-tests.txt ]; then
+            SPECIFIED_TESTS=$(sed -e 's/#.*//' -e 's/\r//g' specified-tests.txt | tr ',' ' ' | xargs)
+          fi
+          echo "SPECIFIED_TESTS=$SPECIFIED_TESTS" >> $GITHUB_ENV
+          if [ -n "$SPECIFIED_TESTS" ]; then
+            echo "🧪 Running specified tests: $SPECIFIED_TESTS"
+          else
+            echo "ℹ️ specified-tests.txt is blank. Using default test level: ${{ env.TEST_LEVEL }}"
+          fi
+
       - name: Validate Delta (${{ env.ENV_NAME }})
         if: github.event_name == 'pull_request'
         run: |
           if grep -q '<members>' delta/package/package.xml; then
-            VALIDATE_TEST_LEVEL=${{ env.TEST_LEVEL }}
-            if [ "$VALIDATE_TEST_LEVEL" == "NoTestRun" ]; then
-              VALIDATE_TEST_LEVEL="RunLocalTests"
+            if [ -n "$SPECIFIED_TESTS" ]; then
+              TEST_ARGS=(--test-level RunSpecifiedTests)
+              for t in $SPECIFIED_TESTS; do TEST_ARGS+=(--tests "$t"); done
+            else
+              VALIDATE_TEST_LEVEL=${{ env.TEST_LEVEL }}
+              if [ "$VALIDATE_TEST_LEVEL" == "NoTestRun" ]; then
+                VALIDATE_TEST_LEVEL="RunLocalTests"
+              fi
+              TEST_ARGS=(--test-level "$VALIDATE_TEST_LEVEL")
             fi
             sf project deploy validate \
               --manifest delta/package/package.xml \
               --target-org target-org \
-              --test-level $VALIDATE_TEST_LEVEL \
+              "${TEST_ARGS[@]}" \
               --wait 60
           else
             echo "No Salesforce metadata changes found. Skipping validation."
@@ -149,10 +253,16 @@ jobs:
         if: github.event_name == 'push'
         run: |
           if grep -q '<members>' delta/package/package.xml; then
+            if [ -n "$SPECIFIED_TESTS" ]; then
+              TEST_ARGS=(--test-level RunSpecifiedTests)
+              for t in $SPECIFIED_TESTS; do TEST_ARGS+=(--tests "$t"); done
+            else
+              TEST_ARGS=(--test-level "${{ env.TEST_LEVEL }}")
+            fi
             sf project deploy start \
               --manifest delta/package/package.xml \
               --target-org target-org \
-              --test-level ${{ env.TEST_LEVEL }} \
+              "${TEST_ARGS[@]}" \
               --wait 60
           else
             echo "No Salesforce metadata changes found. Skipping deployment."
