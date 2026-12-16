@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8" ?>
+<?xml version="1.0" encoding="UTF-8"?>
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
@@ -22,8 +22,7 @@
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference
-        >Update_Industry_to_Agriculture</targetReference>
+                <targetReference>Update_Industry_to_Agriculture</targetReference>
             </connector>
             <label>Reseller</label>
         </rules>
@@ -31,7 +30,7 @@
             <name>Blank_Type</name>
             <conditionLogic>and</conditionLogic>
             <conditions>
-                <leftValueReference>$Record.Industry</leftValueReference>
+                <leftValueReference>$Record.Type</leftValueReference>
                 <operator>IsNull</operator>
                 <rightValue>
                     <booleanValue>true</booleanValue>
@@ -64,8 +63,7 @@
         <locationY>0</locationY>
     </ends>
     <environments>Default</environments>
-    <interviewLabel
-  >Account Before Insert Flow {!$Flow.CurrentDateTime}</interviewLabel>
+    <interviewLabel>Account Before Insert Flow {!$Flow.CurrentDateTime}</interviewLabel>
     <label>Account Before Insert Flow</label>
     <processMetadataValues>
         <name>BuilderType</name>
