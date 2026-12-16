@@ -224,8 +224,19 @@ jobs:
 
       - name: Check that every changed Flow has a FlowTest file
         run: |
-          CHANGED_FLOWS=$(git diff --name-only origin/${{ github.base_ref }}...HEAD -- '**/flows/*.flow-meta.xml')
-          
+          # PR   -> compare against the target branch
+          # Push -> compare against the commit before the push
+          if [ "${{ github.event_name }}" == "pull_request" ]; then
+            BASE="origin/${{ github.base_ref }}"
+          else
+            BASE="${{ github.event.before }}"
+            if [ -z "$BASE" ] || [ "$BASE" == "0000000000000000000000000000000000000000" ]; then
+              BASE="HEAD~1"
+            fi
+          fi
+          echo "Comparing changes against: $BASE"
+          CHANGED_FLOWS=$(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD -- '*.flow-meta.xml')
+
           if [ -z "$CHANGED_FLOWS" ]; then
             echo "No flows modified."
             exit 0
