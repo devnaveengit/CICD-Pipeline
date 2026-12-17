@@ -3,7 +3,7 @@
 #
 # FLOW:
 # 1. Developer creates PR  → Validation runs automatically
-# 2. Validation passes     → Reviewer approves PR manually  
+# 2. Validation passes     → Reviewer approves PR manually
 # 3. PR merged             → Actual deployment runs
 #
 # BRANCH → ORG MAPPING:
@@ -31,35 +31,33 @@ on:
 
 jobs:
   deploy:
-     permissions:
+    permissions:
       pull-requests: write # Grants permission to create a pull request review. Only necessary if running against pull requests.
       contents: write # Grants permission to check out the repository. Only necessary for private repos.
       actions: read # Grants permission to read the in-progress actions. Only necessary for private repos.
-     runs-on: ubuntu-latest
+    runs-on: ubuntu-latest
 
-     steps:
-
+    steps:
       - name: Checkout Full Git History
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
           ref: ${{ github.head_ref || github.ref_name }}
 
-
       # PREREQUISITES - Only needed if the runner doesn't already satisfy these requirements.
       - name: Ensure node v20.9.0 or greater
         uses: actions/setup-node@v5
         with:
-          node-version: '>=20.9.0'
+          node-version: ">=20.9.0"
       - name: Ensure java v11 or greater
         uses: actions/setup-java@v5
         with:
-          java-version: '>=11'
-          distribution: 'zulu'
+          java-version: ">=11"
+          distribution: "zulu"
       - name: Ensure python v3.10 or greater
         uses: actions/setup-python@v6
         with:
-          python-version: '>=3.10'
+          python-version: ">=3.10"
 
       - name: Install Salesforce CLI
         run: |
@@ -112,7 +110,7 @@ jobs:
             echo "Build failed: One or more modified LWC components are missing unit tests."
             exit 1
           fi    
-          
+
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then
@@ -121,8 +119,8 @@ jobs:
             npm install
           fi
 
-      - name: Run Jest tests
-        run: npm test -- --ci   
+      - name: Run Jest tests (min 75% line coverage)
+        run: npx sfdx-lwc-jest --coverage -- --ci
 
       - name: Check Prettier formatting
         run: npm run prettier
@@ -142,21 +140,22 @@ jobs:
             echo "✅ Code already formatted."
           fi
 
+      - name: Install Salesforce Code Analyzer Plugin
+        run: sf plugins install code-analyzer@latest
+
       - name: Run Salesforce Code Analyzer
         id: run-code-analyzer
         uses: forcedotcom/run-code-analyzer@v2
         with:
-          run-arguments: --config-file ./ruleset/code-analyzer.yml --rule-selector "pmd:(1,2)" --rule-selector "eslint:Recommended" --workspace . --view detail --output-file sfca_results.html --output-file sfca_results.json 
+          run-arguments: --config-file ./ruleset/code-analyzer.yml --rule-selector Pipeline --workspace . --view detail --output-file sfca_results.html --output-file sfca_results.json
           results-artifact-name: salesforce-code-analyzer-results
           github-token: ${{ github.token }}
-
 
       - name: Fail on Critical/High Violations (Changed Files Only)
         if: |
           steps.run-code-analyzer.outputs.num-sev1-violations-in-changed-files > 0 ||
           steps.run-code-analyzer.outputs.num-sev2-violations-in-changed-files > 0
         run: exit 1
-
 
       - name: Install sfdx-git-delta
         run: echo y | sf plugins install sfdx-git-delta
@@ -165,30 +164,36 @@ jobs:
         run: |
           if [ "${{ github.ref_name }}" == "dev" ] || \
              [ "${{ github.base_ref }}" == "dev" ]; then
-            echo "AUTH_URL=${{ secrets.SF_AUTH_URL_DEV }}" >> $GITHUB_ENV
+            echo "SF_CLIENT_ID=${{ secrets.SF_CLIENT_ID }}" >> $GITHUB_ENV
+            echo "SF_USERNAME=${{ secrets.SF_USERNAME }}" >> $GITHUB_ENV
+            echo "SF_INSTANCE_URL=${{ secrets.SF_INSTANCE_URL }}" >> $GITHUB_ENV
             echo "TEST_LEVEL=NoTestRun" >> $GITHUB_ENV
             echo "ENV_NAME=DEV" >> $GITHUB_ENV
 
           elif [ "${{ github.ref_name }}" == "sit" ] || \
                [ "${{ github.base_ref }}" == "sit" ]; then
-            echo "AUTH_URL=${{ secrets.SF_AUTH_URL_SIT }}" >> $GITHUB_ENV
+            echo "SF_CLIENT_ID=${{ secrets.SF_CLIENT_ID_SIT }}" >> $GITHUB_ENV
+            echo "SF_USERNAME=${{ secrets.SF_USERNAME_SIT }}" >> $GITHUB_ENV
+            echo "SF_INSTANCE_URL=${{ secrets.SF_INSTANCE_URL }}" >> $GITHUB_ENV
             echo "TEST_LEVEL=RunLocalTests" >> $GITHUB_ENV
             echo "ENV_NAME=SIT" >> $GITHUB_ENV
 
           elif [ "${{ github.ref_name }}" == "uat" ] || \
                [ "${{ github.base_ref }}" == "uat" ]; then
-            echo "AUTH_URL=${{ secrets.SF_AUTH_URL_UAT }}" >> $GITHUB_ENV
+            echo "SF_CLIENT_ID=${{ secrets.SF_CLIENT_ID_UAT }}" >> $GITHUB_ENV
+            echo "SF_USERNAME=${{ secrets.SF_USERNAME_UAT }}" >> $GITHUB_ENV
+            echo "SF_INSTANCE_URL=${{ secrets.SF_INSTANCE_URL }}" >> $GITHUB_ENV
             echo "TEST_LEVEL=RunLocalTests" >> $GITHUB_ENV
             echo "ENV_NAME=UAT" >> $GITHUB_ENV
 
           elif [ "${{ github.ref_name }}" == "main" ] || \
                [ "${{ github.base_ref }}" == "main" ]; then
-            echo "AUTH_URL=${{ secrets.SF_AUTH_URL_PROD }}" >> $GITHUB_ENV
+            echo "SF_CLIENT_ID=${{ secrets.SF_CLIENT_ID_PROD }}" >> $GITHUB_ENV
+            echo "SF_USERNAME=${{ secrets.SF_USERNAME_PROD }}" >> $GITHUB_ENV
+            echo "SF_INSTANCE_URL=${{ secrets.SF_INSTANCE_URL_PROD }}" >> $GITHUB_ENV
             echo "TEST_LEVEL=RunAllTestsInOrg" >> $GITHUB_ENV
             echo "ENV_NAME=PROD" >> $GITHUB_ENV
           fi
-
-      
 
         # Create JWT key file from secret
       - name: Create JWT Key File
@@ -196,19 +201,31 @@ jobs:
           echo "${{ secrets.SF_JWT_KEY }}" > jwt-key.txt
           chmod 600 jwt-key.txt
 
-    # Authenticate to Salesforce using JWT
+      # Authenticate to Salesforce using JWT
       - name: Authenticate to Salesforce
         run: |
+          echo "ref_name=${{ github.ref_name }}  base_ref=${{ github.base_ref }}  ENV_NAME=${ENV_NAME:-<none matched>}"
+          MISSING=0
+          for v in SF_CLIENT_ID SF_USERNAME SF_INSTANCE_URL; do
+            if [ -z "${!v}" ]; then
+              echo "❌ $v is empty"
+              MISSING=1
+            else
+              echo "✅ $v is set"
+            fi
+          done
+          if [ $MISSING -eq 1 ]; then
+            echo "Salesforce credentials not set for this branch. Check the 'Set Environment Variables by Branch' step and repo secrets."
+            exit 1
+          fi
+          echo "🔐 Authenticating to ${{ env.ENV_NAME }} org"
           sf org login jwt \
-            --client-id ${{ secrets.SF_CLIENT_ID }} \
+            --client-id "$SF_CLIENT_ID" \
             --jwt-key-file jwt-key.txt \
-            --username ${{ secrets.SF_USERNAME }} \
-            --instance-url ${{ secrets.SF_INSTANCE_URL }} \
+            --username "$SF_USERNAME" \
+            --instance-url "$SF_INSTANCE_URL" \
             --alias target-org \
             --set-default
-
-      
-
 
       - name: Generate Delta Package
         run: |
@@ -257,6 +274,64 @@ jobs:
             exit 1
           fi
 
+      # Reads specified-tests.txt (repo root). Class names may be separated by
+      # commas, spaces or new lines; lines starting with # are ignored.
+      # If the file is missing or blank, the branch's default TEST_LEVEL is used.
+      - name: Read Specified Tests
+        run: |
+          SPECIFIED_TESTS=""
+          if [ -f specified-tests.txt ]; then
+            SPECIFIED_TESTS=$(sed -e 's/#.*//' -e 's/\r//g' specified-tests.txt | tr ',' ' ' | xargs)
+          fi
+          echo "SPECIFIED_TESTS=$SPECIFIED_TESTS" >> $GITHUB_ENV
+          if [ -n "$SPECIFIED_TESTS" ]; then
+            echo "🧪 Running specified tests: $SPECIFIED_TESTS"
+          else
+            echo "ℹ️ specified-tests.txt is blank. Using default test level: ${{ env.TEST_LEVEL }}"
+          fi
+
+      - name: Validate Delta (${{ env.ENV_NAME }})
+        if: github.event_name == 'pull_request'
+        run: |
+          if grep -q '<members>' delta/package/package.xml; then
+            if [ -n "$SPECIFIED_TESTS" ]; then
+              TEST_ARGS=(--test-level RunSpecifiedTests)
+              for t in $SPECIFIED_TESTS; do TEST_ARGS+=(--tests "$t"); done
+            else
+              VALIDATE_TEST_LEVEL=${{ env.TEST_LEVEL }}
+              if [ "$VALIDATE_TEST_LEVEL" == "NoTestRun" ]; then
+                VALIDATE_TEST_LEVEL="RunLocalTests"
+              fi
+              TEST_ARGS=(--test-level "$VALIDATE_TEST_LEVEL")
+            fi
+            sf project deploy validate \
+              --manifest delta/package/package.xml \
+              --target-org target-org \
+              "${TEST_ARGS[@]}" \
+              --wait 60
+          else
+            echo "No Salesforce metadata changes found. Skipping validation."
+          fi
+
+      - name: Deploy Delta to ${{ env.ENV_NAME }}
+        if: github.event_name == 'push'
+        run: |
+          if grep -q '<members>' delta/package/package.xml; then
+            if [ -n "$SPECIFIED_TESTS" ]; then
+              TEST_ARGS=(--test-level RunSpecifiedTests)
+              for t in $SPECIFIED_TESTS; do TEST_ARGS+=(--tests "$t"); done
+            else
+              TEST_ARGS=(--test-level "${{ env.TEST_LEVEL }}")
+            fi
+            sf project deploy start \
+              --manifest delta/package/package.xml \
+              --target-org target-org \
+              "${TEST_ARGS[@]}" \
+              --wait 60
+          else
+            echo "No Salesforce metadata changes found. Skipping deployment."
+          fi
+
       - name: Run Flow Tests for Modified Flows
         run: |
           if [ "${{ github.event_name }}" == "pull_request" ]; then
@@ -279,18 +354,55 @@ jobs:
             FLOW_NAME=$(basename "$FILE" .flow-meta.xml)
 
             # Only run if this flow has at least one FlowTest in the repo
-            if ! grep -rlq "<flowApiName>${FLOW_NAME}</flowApiName>" force-app/main/default/flowtests/ 2>/dev/null; then
+            TEST_FILES=$(grep -rl "<flowApiName>${FLOW_NAME}</flowApiName>" force-app/main/default/flowtests/ 2>/dev/null)
+            if [ -z "$TEST_FILES" ]; then
               echo "⏭️  No FlowTest found for $FLOW_NAME. Skipping."
               continue
             fi
 
+            # The flow and its tests must already exist in the target org.
+            # On a PR (validate only) a new flow/test is not in the org yet,
+            # so skip it; it runs after the merge deploys it.
+            TEST_NAMES=$(for t in $TEST_FILES; do echo "'$(basename "$t" .flowtest-meta.xml)'"; done | paste -sd, -)
+            IN_ORG=$(sf data query --use-tooling-api --target-org target-org --json \
+              --query "SELECT Id FROM FlowTest WHERE DeveloperName IN ($TEST_NAMES)" | jq '.result.totalSize // 0')
+            if [ "$IN_ORG" -eq 0 ]; then
+              echo "⚠️  $FLOW_NAME has no flow tests in the ${{ env.ENV_NAME }} org yet. Skipping; they will run after deployment."
+              continue
+            fi
+
+            # Run asynchronously: a --synchronous run passes but does NOT
+            # record FlowTestCoverage, so the coverage check would see 0%.
             echo "🧪 Running flow tests for: $FLOW_NAME"
-            if ! sf flow run test \
+            RUN_ID=$(sf flow run test \
                 --target-org target-org \
                 --test-level RunSpecifiedTests \
                 --class-names "$FLOW_NAME" \
-                --synchronous \
-                --result-format human; then
+                --code-coverage \
+                --json | jq -r '.result.testRunId // empty')
+            if [ -z "$RUN_ID" ]; then
+              echo "❌ Could not start flow tests for $FLOW_NAME"
+              FAILED=1
+              continue
+            fi
+
+            # Wait for the test run to finish, up to 10 minutes
+            STATUS=""
+            for i in $(seq 1 60); do
+              STATUS=$(sf data query --target-org target-org --json \
+                --query "SELECT Status FROM ApexTestRunResult WHERE AsyncApexJobId = '$RUN_ID'" | jq -r '.result.records[0].Status // empty')
+              case "$STATUS" in Completed|Failed|Aborted) break ;; esac
+              sleep 10
+            done
+            if [ "$STATUS" != "Completed" ]; then
+              echo "❌ Flow test run $RUN_ID for $FLOW_NAME ended with status: ${STATUS:-timeout}"
+              FAILED=1
+              continue
+            fi
+
+            sf flow get test --target-org target-org --test-run-id "$RUN_ID" --result-format human
+            FAILING=$(sf flow get test --target-org target-org --test-run-id "$RUN_ID" --json | jq '.result.summary.failing // 1')
+            if [ "$FAILING" -ne 0 ]; then
               FAILED=1
             fi
           done
@@ -379,65 +491,6 @@ jobs:
             echo "Build failed: one or more flows are below ${MIN_FLOW_COVERAGE}% coverage."
             exit 1
           fi
-     
-     
-      # Reads specified-tests.txt (repo root). Class names may be separated by
-      # commas, spaces or new lines; lines starting with # are ignored.
-      # If the file is missing or blank, the branch's default TEST_LEVEL is used.
-      - name: Read Specified Tests
-        run: |
-          SPECIFIED_TESTS=""
-          if [ -f specified-tests.txt ]; then
-            SPECIFIED_TESTS=$(sed -e 's/#.*//' -e 's/\r//g' specified-tests.txt | tr ',' ' ' | xargs)
-          fi
-          echo "SPECIFIED_TESTS=$SPECIFIED_TESTS" >> $GITHUB_ENV
-          if [ -n "$SPECIFIED_TESTS" ]; then
-            echo "🧪 Running specified tests: $SPECIFIED_TESTS"
-          else
-            echo "ℹ️ specified-tests.txt is blank. Using default test level: ${{ env.TEST_LEVEL }}"
-          fi
-
-      - name: Validate Delta (${{ env.ENV_NAME }})
-        if: github.event_name == 'pull_request'
-        run: |
-          if grep -q '<members>' delta/package/package.xml; then
-            if [ -n "$SPECIFIED_TESTS" ]; then
-              TEST_ARGS=(--test-level RunSpecifiedTests)
-              for t in $SPECIFIED_TESTS; do TEST_ARGS+=(--tests "$t"); done
-            else
-              VALIDATE_TEST_LEVEL=${{ env.TEST_LEVEL }}
-              if [ "$VALIDATE_TEST_LEVEL" == "NoTestRun" ]; then
-                VALIDATE_TEST_LEVEL="RunLocalTests"
-              fi
-              TEST_ARGS=(--test-level "$VALIDATE_TEST_LEVEL")
-            fi
-            sf project deploy validate \
-              --manifest delta/package/package.xml \
-              --target-org target-org \
-              "${TEST_ARGS[@]}" \
-              --wait 60
-          else
-            echo "No Salesforce metadata changes found. Skipping validation."
-          fi
-
-      - name: Deploy Delta to ${{ env.ENV_NAME }}
-        if: github.event_name == 'push'
-        run: |
-          if grep -q '<members>' delta/package/package.xml; then
-            if [ -n "$SPECIFIED_TESTS" ]; then
-              TEST_ARGS=(--test-level RunSpecifiedTests)
-              for t in $SPECIFIED_TESTS; do TEST_ARGS+=(--tests "$t"); done
-            else
-              TEST_ARGS=(--test-level "${{ env.TEST_LEVEL }}")
-            fi
-            sf project deploy start \
-              --manifest delta/package/package.xml \
-              --target-org target-org \
-              "${TEST_ARGS[@]}" \
-              --wait 60
-          else
-            echo "No Salesforce metadata changes found. Skipping deployment."
-          fi
 
       - name: Deploy Destructive Changes
         if: github.event_name == 'push'
@@ -453,5 +506,3 @@ jobs:
           else
             echo "No destructive changes found. Skipping."
           fi
-
-      
