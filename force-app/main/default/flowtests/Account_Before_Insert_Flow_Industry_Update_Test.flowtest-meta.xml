@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<FlowTest xmlns="http://soap.sforce.com/2006/04/metadata">
+    <flowApiName>Account_Before_Insert_Flow</flowApiName>
+    <flowTestFlowVersions>
+        <flowVersionNumber>1</flowVersionNumber>
+    </flowTestFlowVersions>
+    <label>Account_Before_Insert_Flow_Industry_Update_Test</label>
+    <testPoints>
+        <elementApiName>Start</elementApiName>
+        <isUseMockOutput>false</isUseMockOutput>
+        <parameters>
+            <leftValueReference>$Record</leftValueReference>
+            <type>InputTriggeringRecordInitial</type>
+            <value>
+                <sobjectValue
+        >{&quot;Name&quot;:&quot;Test Account&quot;,&quot;OwnerId&quot;:&quot;005dN00000FcQ2TQAV&quot;,&quot;attributes&quot;:{&quot;type&quot;:{&quot;value&quot;:&quot;Account&quot;}}}</sobjectValue>
+            </value>
+        </parameters>
+    </testPoints>
+    <testPoints>
+        <assertions>
+            <conditions>
+                <leftValueReference>$Record.Industry</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>Other</stringValue>
+                </rightValue>
+            </conditions>
+        </assertions>
+        <elementApiName>Finish</elementApiName>
+        <isUseMockOutput>false</isUseMockOutput>
+    </testPoints> 
+    <testType>WithAssertion</testType>
+</FlowTest>

@@ -1,0 +1,16 @@
+public with sharing class ViolationTestApex {
+  public ViolationTestApex() {
+  }
+
+  public static void updateAccounts() {
+    List<Account> accList = [SELECT Id, Name FROM Account LIMIT 10];
+
+    for (Account each : accList) {
+      Account acc = new Account();
+      acc.Id = each.Id;
+      acc.Name = each.Name;
+      system.debug('Account line ==> ' + acc);
+    }
+    update accList;
+  }
+}
