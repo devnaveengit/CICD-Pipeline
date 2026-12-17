@@ -204,8 +204,18 @@ jobs:
       # Authenticate to Salesforce using JWT
       - name: Authenticate to Salesforce
         run: |
-          if [ -z "$SF_CLIENT_ID" ] || [ -z "$SF_USERNAME" ] || [ -z "$SF_INSTANCE_URL" ]; then
-            echo "❌ Salesforce credentials not set for this branch. Check the 'Set Environment Variables by Branch' step and repo secrets."
+          echo "ref_name=${{ github.ref_name }}  base_ref=${{ github.base_ref }}  ENV_NAME=${ENV_NAME:-<none matched>}"
+          MISSING=0
+          for v in SF_CLIENT_ID SF_USERNAME SF_INSTANCE_URL; do
+            if [ -z "${!v}" ]; then
+              echo "❌ $v is empty"
+              MISSING=1
+            else
+              echo "✅ $v is set"
+            fi
+          done
+          if [ $MISSING -eq 1 ]; then
+            echo "Salesforce credentials not set for this branch. Check the 'Set Environment Variables by Branch' step and repo secrets."
             exit 1
           fi
           echo "🔐 Authenticating to ${{ env.ENV_NAME }} org"
