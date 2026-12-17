@@ -164,7 +164,7 @@ jobs:
         run: |
           if [ "${{ github.ref_name }}" == "dev" ] || \
              [ "${{ github.base_ref }}" == "dev" ]; then
-            echo "SF_CLIENT_ID=${{ secrets.SF_AUTH_URL }}" >> $GITHUB_ENV
+            echo "SF_CLIENT_ID=${{ secrets.SF_CLIENT_ID }}" >> $GITHUB_ENV
             echo "SF_USERNAME=${{ secrets.SF_USERNAME }}" >> $GITHUB_ENV
             echo "SF_INSTANCE_URL=${{ secrets.SF_INSTANCE_URL }}" >> $GITHUB_ENV
             echo "TEST_LEVEL=NoTestRun" >> $GITHUB_ENV
@@ -172,7 +172,7 @@ jobs:
 
           elif [ "${{ github.ref_name }}" == "sit" ] || \
                [ "${{ github.base_ref }}" == "sit" ]; then
-            echo "SF_CLIENT_ID=${{ secrets.SF_AUTH_URL_SIT }}" >> $GITHUB_ENV
+            echo "SF_CLIENT_ID=${{ secrets.SF_CLIENT_ID_SIT }}" >> $GITHUB_ENV
             echo "SF_USERNAME=${{ secrets.SF_USERNAME_SIT }}" >> $GITHUB_ENV
             echo "SF_INSTANCE_URL=${{ secrets.SF_INSTANCE_URL }}" >> $GITHUB_ENV
             echo "TEST_LEVEL=RunLocalTests" >> $GITHUB_ENV
@@ -180,7 +180,7 @@ jobs:
 
           elif [ "${{ github.ref_name }}" == "uat" ] || \
                [ "${{ github.base_ref }}" == "uat" ]; then
-            echo "SF_CLIENT_ID=${{ secrets.SF_AUTH_URL_UAT }}" >> $GITHUB_ENV
+            echo "SF_CLIENT_ID=${{ secrets.SF_CLIENT_ID_UAT }}" >> $GITHUB_ENV
             echo "SF_USERNAME=${{ secrets.SF_USERNAME_UAT }}" >> $GITHUB_ENV
             echo "SF_INSTANCE_URL=${{ secrets.SF_INSTANCE_URL_UAT }}" >> $GITHUB_ENV
             echo "TEST_LEVEL=RunLocalTests" >> $GITHUB_ENV
@@ -188,7 +188,7 @@ jobs:
 
           elif [ "${{ github.ref_name }}" == "main" ] || \
                [ "${{ github.base_ref }}" == "main" ]; then
-            echo "SF_CLIENT_ID=${{ secrets.SF_AUTH_URL_PROD }}" >> $GITHUB_ENV
+            echo "SF_CLIENT_ID=${{ secrets.SF_CLIENT_ID_PROD }}" >> $GITHUB_ENV
             echo "SF_USERNAME=${{ secrets.SF_USERNAME_PROD }}" >> $GITHUB_ENV
             echo "SF_INSTANCE_URL=${{ secrets.SF_INSTANCE_URL_PROD }}" >> $GITHUB_ENV
             echo "TEST_LEVEL=RunAllTestsInOrg" >> $GITHUB_ENV
