@@ -164,25 +164,33 @@ jobs:
         run: |
           if [ "${{ github.ref_name }}" == "dev" ] || \
              [ "${{ github.base_ref }}" == "dev" ]; then
-            echo "AUTH_URL=${{ secrets.SF_AUTH_URL_DEV }}" >> $GITHUB_ENV
+            echo "SF_CLIENT_ID=${{ secrets.SF_CLIENT_ID }}" >> $GITHUB_ENV
+            echo "SF_USERNAME=${{ secrets.SF_USERNAME }}" >> $GITHUB_ENV
+            echo "SF_INSTANCE_URL=${{ secrets.SF_INSTANCE_URL }}" >> $GITHUB_ENV
             echo "TEST_LEVEL=NoTestRun" >> $GITHUB_ENV
             echo "ENV_NAME=DEV" >> $GITHUB_ENV
 
           elif [ "${{ github.ref_name }}" == "sit" ] || \
                [ "${{ github.base_ref }}" == "sit" ]; then
-            echo "AUTH_URL=${{ secrets.SF_AUTH_URL_SIT }}" >> $GITHUB_ENV
+            echo "SF_CLIENT_ID=${{ secrets.SF_CLIENT_ID_SIT }}" >> $GITHUB_ENV
+            echo "SF_USERNAME=${{ secrets.SF_USERNAME_SIT }}" >> $GITHUB_ENV
+            echo "SF_INSTANCE_URL=${{ secrets.SF_INSTANCE_URL }}" >> $GITHUB_ENV
             echo "TEST_LEVEL=RunLocalTests" >> $GITHUB_ENV
             echo "ENV_NAME=SIT" >> $GITHUB_ENV
 
           elif [ "${{ github.ref_name }}" == "uat" ] || \
                [ "${{ github.base_ref }}" == "uat" ]; then
-            echo "AUTH_URL=${{ secrets.SF_AUTH_URL_UAT }}" >> $GITHUB_ENV
+            echo "SF_CLIENT_ID=${{ secrets.SF_CLIENT_ID_UAT }}" >> $GITHUB_ENV
+            echo "SF_USERNAME=${{ secrets.SF_USERNAME_UAT }}" >> $GITHUB_ENV
+            echo "SF_INSTANCE_URL=${{ secrets.SF_INSTANCE_URL_UAT }}" >> $GITHUB_ENV
             echo "TEST_LEVEL=RunLocalTests" >> $GITHUB_ENV
             echo "ENV_NAME=UAT" >> $GITHUB_ENV
 
           elif [ "${{ github.ref_name }}" == "main" ] || \
                [ "${{ github.base_ref }}" == "main" ]; then
-            echo "AUTH_URL=${{ secrets.SF_AUTH_URL_PROD }}" >> $GITHUB_ENV
+            echo "SF_CLIENT_ID=${{ secrets.SF_CLIENT_ID_PROD }}" >> $GITHUB_ENV
+            echo "SF_USERNAME=${{ secrets.SF_USERNAME_PROD }}" >> $GITHUB_ENV
+            echo "SF_INSTANCE_URL=${{ secrets.SF_INSTANCE_URL_PROD }}" >> $GITHUB_ENV
             echo "TEST_LEVEL=RunAllTestsInOrg" >> $GITHUB_ENV
             echo "ENV_NAME=PROD" >> $GITHUB_ENV
           fi
@@ -196,11 +204,26 @@ jobs:
       # Authenticate to Salesforce using JWT
       - name: Authenticate to Salesforce
         run: |
+          echo "ref_name=${{ github.ref_name }}  base_ref=${{ github.base_ref }}  ENV_NAME=${ENV_NAME:-<none matched>}"
+          MISSING=0
+          for v in SF_CLIENT_ID SF_USERNAME SF_INSTANCE_URL; do
+            if [ -z "${!v}" ]; then
+              echo "❌ $v is empty"
+              MISSING=1
+            else
+              echo "✅ $v is set"
+            fi
+          done
+          if [ $MISSING -eq 1 ]; then
+            echo "Salesforce credentials not set for this branch. Check the 'Set Environment Variables by Branch' step and repo secrets."
+            exit 1
+          fi
+          echo "🔐 Authenticating to ${{ env.ENV_NAME }} org"
           sf org login jwt \
-            --client-id ${{ secrets.SF_CLIENT_ID }} \
+            --client-id "$SF_CLIENT_ID" \
             --jwt-key-file jwt-key.txt \
-            --username ${{ secrets.SF_USERNAME }} \
-            --instance-url ${{ secrets.SF_INSTANCE_URL }} \
+            --username "$SF_USERNAME" \
+            --instance-url "$SF_INSTANCE_URL" \
             --alias target-org \
             --set-default
 

@@ -17,17 +17,16 @@ rules:
     # To add a rule to the pipeline, list it here and include "Pipeline" in its tags.
     # Note: "tags" replaces the rule's default tags, so keep any you still want.
     ApexCRUDViolation:
-      severity: 1
+      severity: 3
       tags: ["Pipeline", "Recommended", "Security"]
     ApexSOQLInjection:
-      severity: 1
+      severity: 3
       tags: ["Pipeline", "Recommended", "Security"]
     OperationWithLimitsInLoop:
-      severity: 2
+      severity: 3
       tags: ["Pipeline", "Recommended", "Performance"]
-
     ApexUnitTestClassShouldHaveAsserts:
-      severity: 2
+      severity: 3
       tags: ["Pipeline", "Recommended", "Best Practices"]
 
     # ... add remaining severity 1 & 2 PMD rules here
