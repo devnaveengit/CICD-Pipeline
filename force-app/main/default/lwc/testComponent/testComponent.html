@@ -1,0 +1,28 @@
+<template>
+  <lightning-card title="Create Account" icon-name="standard:account">
+    <div class="slds-p-horizontal_medium">
+      <lightning-input
+        label="Name"
+        name="Name"
+        value={name}
+        required
+        onchange={handleChange}
+      ></lightning-input>
+      <lightning-input
+        type="url"
+        label="Website"
+        name="Website"
+        value={website}
+        onchange={handleChange}
+      ></lightning-input>
+    </div>
+    <div slot="footer">
+      <lightning-button
+        variant="brand"
+        label="Create"
+        onclick={handleCreate}
+        disabled={isSaving}
+      ></lightning-button>
+    </div>
+  </lightning-card>
+</template>

@@ -3,7 +3,7 @@
 #
 # FLOW:
 # 1. Developer creates PR  → Validation runs automatically
-# 2. Validation passes     → Reviewer approves PR manually  
+# 2. Validation passes     → Reviewer approves PR manually
 # 3. PR merged             → Actual deployment runs
 #
 # BRANCH → ORG MAPPING:
@@ -31,19 +31,131 @@ on:
 
 jobs:
   deploy:
+    permissions:
+      pull-requests: write # Grants permission to create a pull request review. Only necessary if running against pull requests.
+      contents: write # Grants permission to check out the repository. Only necessary for private repos.
+      actions: read # Grants permission to read the in-progress actions. Only necessary for private repos.
     runs-on: ubuntu-latest
 
     steps:
-
       - name: Checkout Full Git History
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          ref: ${{ github.head_ref || github.ref_name }}
+
+      # PREREQUISITES - Only needed if the runner doesn't already satisfy these requirements.
+      - name: Ensure node v20.9.0 or greater
+        uses: actions/setup-node@v5
+        with:
+          node-version: ">=20.9.0"
+      - name: Ensure java v11 or greater
+        uses: actions/setup-java@v5
+        with:
+          java-version: ">=11"
+          distribution: "zulu"
+      - name: Ensure python v3.10 or greater
+        uses: actions/setup-python@v6
+        with:
+          python-version: ">=3.10"
 
       - name: Install Salesforce CLI
         run: |
           npm install --global @salesforce/cli
           sf --version
+      - name: Verify Changed LWC Components Have Tests
+        run: |
+          # Get all added, copied, modified, or renamed files
+          # PR   -> compare against the target branch
+          # Push -> compare against the commit before the push
+          if [ "${{ github.event_name }}" == "pull_request" ]; then
+            BASE="origin/${{ github.base_ref }}"
+          else
+            BASE="${{ github.event.before }}"
+            # New branch push has no 'before' commit; fall back to previous commit
+            if [ -z "$BASE" ] || [ "$BASE" == "0000000000000000000000000000000000000000" ]; then
+              BASE="HEAD~1"
+            fi
+          fi
+          echo "Comparing changes against: $BASE"
+          CHANGED_FILES=$(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD)
+
+          # Extract unique LWC component directory paths (works across any package directory)
+          CHANGED_LWCS=$(echo "$CHANGED_FILES" | grep -E '.*/lwc/[^/]+/' | sed -E 's|(.*/lwc/[^/]+)/.*|\1|' | sort -u)
+
+          if [ -z "$CHANGED_LWCS" ]; then
+            echo "✅ No LWC components were modified in this PR."
+            exit 0
+          fi
+
+          MISSING_TESTS=0
+          for dir in $CHANGED_LWCS; do
+            comp_name=$(basename "$dir")
+
+            # Skip shared mocks or deleted directories
+            if [[ "$comp_name" == "__mocks__" ]] || [ ! -d "$dir" ]; then
+              continue
+            fi
+
+            # Verify __tests__ folder exists and has at least one .test.js file
+            if [ ! -d "$dir/__tests__" ] || [ -z "$(ls -A "$dir/__tests__"/*.test.js 2>/dev/null)" ]; then
+              echo "❌ Missing Jest test for modified LWC: $comp_name ($dir)"
+              MISSING_TESTS=1
+            else
+              echo "✅ Found Jest test for: $comp_name"
+            fi
+          done
+
+          if [ $MISSING_TESTS -eq 1 ]; then
+            echo "Build failed: One or more modified LWC components are missing unit tests."
+            exit 1
+          fi    
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Run Jest tests (min 75% line coverage)
+        run: npx sfdx-lwc-jest --coverage -- --ci
+
+      - name: Check Prettier formatting
+        run: npm run prettier
+
+      - name: Commit formatting fixes back to the PR branch
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [ -n "$(git status --porcelain -- . ':!.github/workflows/')" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+            git add -A -- . ':!.github/workflows/'
+            git commit -m "style: auto-format with Prettier"
+            git push origin "HEAD:$HEAD_REF"
+          else
+            echo "✅ Code already formatted."
+          fi
+
+      - name: Install Salesforce Code Analyzer Plugin
+        run: sf plugins install code-analyzer@latest
+
+      - name: Run Salesforce Code Analyzer
+        id: run-code-analyzer
+        uses: forcedotcom/run-code-analyzer@v2
+        with:
+          run-arguments: --config-file ./ruleset/code-analyzer.yml --rule-selector Pipeline --workspace . --view detail --output-file sfca_results.html --output-file sfca_results.json
+          results-artifact-name: salesforce-code-analyzer-results
+          github-token: ${{ github.token }}
+
+      - name: Fail on Critical/High Violations (Changed Files Only)
+        if: |
+          steps.run-code-analyzer.outputs.num-sev1-violations-in-changed-files > 0 ||
+          steps.run-code-analyzer.outputs.num-sev2-violations-in-changed-files > 0
+        run: exit 1
 
       - name: Install sfdx-git-delta
         run: echo y | sf plugins install sfdx-git-delta
@@ -52,35 +164,68 @@ jobs:
         run: |
           if [ "${{ github.ref_name }}" == "dev" ] || \
              [ "${{ github.base_ref }}" == "dev" ]; then
-            echo "AUTH_URL=${{ secrets.SF_AUTH_URL_DEV }}" >> $GITHUB_ENV
+            echo "SF_CLIENT_ID=${{ secrets.SF_CLIENT_ID }}" >> $GITHUB_ENV
+            echo "SF_USERNAME=${{ secrets.SF_USERNAME }}" >> $GITHUB_ENV
+            echo "SF_INSTANCE_URL=${{ secrets.SF_INSTANCE_URL }}" >> $GITHUB_ENV
             echo "TEST_LEVEL=NoTestRun" >> $GITHUB_ENV
             echo "ENV_NAME=DEV" >> $GITHUB_ENV
 
           elif [ "${{ github.ref_name }}" == "sit" ] || \
                [ "${{ github.base_ref }}" == "sit" ]; then
-            echo "AUTH_URL=${{ secrets.SF_AUTH_URL_SIT }}" >> $GITHUB_ENV
+            echo "SF_CLIENT_ID=${{ secrets.SF_CLIENT_ID_SIT }}" >> $GITHUB_ENV
+            echo "SF_USERNAME=${{ secrets.SF_USERNAME_SIT }}" >> $GITHUB_ENV
+            echo "SF_INSTANCE_URL=${{ secrets.SF_INSTANCE_URL }}" >> $GITHUB_ENV
             echo "TEST_LEVEL=RunLocalTests" >> $GITHUB_ENV
             echo "ENV_NAME=SIT" >> $GITHUB_ENV
 
           elif [ "${{ github.ref_name }}" == "uat" ] || \
                [ "${{ github.base_ref }}" == "uat" ]; then
-            echo "AUTH_URL=${{ secrets.SF_AUTH_URL_UAT }}" >> $GITHUB_ENV
+            echo "SF_CLIENT_ID=${{ secrets.SF_CLIENT_ID_UAT }}" >> $GITHUB_ENV
+            echo "SF_USERNAME=${{ secrets.SF_USERNAME_UAT }}" >> $GITHUB_ENV
+            echo "SF_INSTANCE_URL=${{ secrets.SF_INSTANCE_URL_UAT }}" >> $GITHUB_ENV
             echo "TEST_LEVEL=RunLocalTests" >> $GITHUB_ENV
             echo "ENV_NAME=UAT" >> $GITHUB_ENV
 
           elif [ "${{ github.ref_name }}" == "main" ] || \
                [ "${{ github.base_ref }}" == "main" ]; then
-            echo "AUTH_URL=${{ secrets.SF_AUTH_URL_PROD }}" >> $GITHUB_ENV
+            echo "SF_CLIENT_ID=${{ secrets.SF_CLIENT_ID_PROD }}" >> $GITHUB_ENV
+            echo "SF_USERNAME=${{ secrets.SF_USERNAME_PROD }}" >> $GITHUB_ENV
+            echo "SF_INSTANCE_URL=${{ secrets.SF_INSTANCE_URL_PROD }}" >> $GITHUB_ENV
             echo "TEST_LEVEL=RunAllTestsInOrg" >> $GITHUB_ENV
             echo "ENV_NAME=PROD" >> $GITHUB_ENV
           fi
 
-      - name: Authenticate to Salesforce (${{ env.ENV_NAME }})
+        # Create JWT key file from secret
+      - name: Create JWT Key File
         run: |
-          echo "${{ env.AUTH_URL }}" | sf org login sfdx-url \
+          echo "${{ secrets.SF_JWT_KEY }}" > jwt-key.txt
+          chmod 600 jwt-key.txt
+
+      # Authenticate to Salesforce using JWT
+      - name: Authenticate to Salesforce
+        run: |
+          echo "ref_name=${{ github.ref_name }}  base_ref=${{ github.base_ref }}  ENV_NAME=${ENV_NAME:-<none matched>}"
+          MISSING=0
+          for v in SF_CLIENT_ID SF_USERNAME SF_INSTANCE_URL; do
+            if [ -z "${!v}" ]; then
+              echo "❌ $v is empty"
+              MISSING=1
+            else
+              echo "✅ $v is set"
+            fi
+          done
+          if [ $MISSING -eq 1 ]; then
+            echo "Salesforce credentials not set for this branch. Check the 'Set Environment Variables by Branch' step and repo secrets."
+            exit 1
+          fi
+          echo "🔐 Authenticating to ${{ env.ENV_NAME }} org"
+          sf org login jwt \
+            --client-id "$SF_CLIENT_ID" \
+            --jwt-key-file jwt-key.txt \
+            --username "$SF_USERNAME" \
+            --instance-url "$SF_INSTANCE_URL" \
             --alias target-org \
-            --set-default \
-            --sfdx-url-stdin
+            --set-default
 
       - name: Generate Delta Package
         run: |
@@ -94,18 +239,75 @@ jobs:
           echo "====== Delta Components for ${{ env.ENV_NAME }} ======"
           cat delta/package/package.xml
 
+      - name: Check that every changed Flow has a FlowTest file
+        run: |
+          # PR   -> compare against the target branch
+          # Push -> compare against the commit before the push
+          if [ "${{ github.event_name }}" == "pull_request" ]; then
+            BASE="origin/${{ github.base_ref }}"
+          else
+            BASE="${{ github.event.before }}"
+            if [ -z "$BASE" ] || [ "$BASE" == "0000000000000000000000000000000000000000" ]; then
+              BASE="HEAD~1"
+            fi
+          fi
+          echo "Comparing changes against: $BASE"
+          CHANGED_FLOWS=$(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD -- '*.flow-meta.xml')
+
+          if [ -z "$CHANGED_FLOWS" ]; then
+            echo "No flows modified."
+            exit 0
+          fi
+
+          MISSING=0
+          for FILE in $CHANGED_FLOWS; do
+            FLOW_NAME=$(basename "$FILE" .flow-meta.xml)
+            if ! grep -rnq "<flowApiName>${FLOW_NAME}</flowApiName>" force-app/main/default/flowtests/ 2>/dev/null; then
+              echo "❌ Missing FlowTest for modified flow: $FLOW_NAME"
+              MISSING=1
+            else
+              echo "✅ FlowTest found for: $FLOW_NAME"
+            fi
+          done
+
+          if [ $MISSING -eq 1 ]; then
+            exit 1
+          fi
+
+      # Reads specified-tests.txt (repo root). Class names may be separated by
+      # commas, spaces or new lines; lines starting with # are ignored.
+      # If the file is missing or blank, the branch's default TEST_LEVEL is used.
+      - name: Read Specified Tests
+        run: |
+          SPECIFIED_TESTS=""
+          if [ -f specified-tests.txt ]; then
+            SPECIFIED_TESTS=$(sed -e 's/#.*//' -e 's/\r//g' specified-tests.txt | tr ',' ' ' | xargs)
+          fi
+          echo "SPECIFIED_TESTS=$SPECIFIED_TESTS" >> $GITHUB_ENV
+          if [ -n "$SPECIFIED_TESTS" ]; then
+            echo "🧪 Running specified tests: $SPECIFIED_TESTS"
+          else
+            echo "ℹ️ specified-tests.txt is blank. Using default test level: ${{ env.TEST_LEVEL }}"
+          fi
+
       - name: Validate Delta (${{ env.ENV_NAME }})
         if: github.event_name == 'pull_request'
         run: |
           if grep -q '<members>' delta/package/package.xml; then
-            VALIDATE_TEST_LEVEL=${{ env.TEST_LEVEL }}
-            if [ "$VALIDATE_TEST_LEVEL" == "NoTestRun" ]; then
-              VALIDATE_TEST_LEVEL="RunLocalTests"
+            if [ -n "$SPECIFIED_TESTS" ]; then
+              TEST_ARGS=(--test-level RunSpecifiedTests)
+              for t in $SPECIFIED_TESTS; do TEST_ARGS+=(--tests "$t"); done
+            else
+              VALIDATE_TEST_LEVEL=${{ env.TEST_LEVEL }}
+              if [ "$VALIDATE_TEST_LEVEL" == "NoTestRun" ]; then
+                VALIDATE_TEST_LEVEL="RunLocalTests"
+              fi
+              TEST_ARGS=(--test-level "$VALIDATE_TEST_LEVEL")
             fi
             sf project deploy validate \
               --manifest delta/package/package.xml \
               --target-org target-org \
-              --test-level $VALIDATE_TEST_LEVEL \
+              "${TEST_ARGS[@]}" \
               --wait 60
           else
             echo "No Salesforce metadata changes found. Skipping validation."
@@ -115,13 +317,154 @@ jobs:
         if: github.event_name == 'push'
         run: |
           if grep -q '<members>' delta/package/package.xml; then
+            if [ -n "$SPECIFIED_TESTS" ]; then
+              TEST_ARGS=(--test-level RunSpecifiedTests)
+              for t in $SPECIFIED_TESTS; do TEST_ARGS+=(--tests "$t"); done
+            else
+              TEST_ARGS=(--test-level "${{ env.TEST_LEVEL }}")
+            fi
             sf project deploy start \
               --manifest delta/package/package.xml \
               --target-org target-org \
-              --test-level ${{ env.TEST_LEVEL }} \
+              "${TEST_ARGS[@]}" \
               --wait 60
           else
             echo "No Salesforce metadata changes found. Skipping deployment."
+          fi
+
+      - name: Run Flow Tests for Modified Flows
+        run: |
+          if [ "${{ github.event_name }}" == "pull_request" ]; then
+            BASE="origin/${{ github.base_ref }}"
+          else
+            BASE="${{ github.event.before }}"
+            if [ -z "$BASE" ] || [ "$BASE" == "0000000000000000000000000000000000000000" ]; then
+              BASE="HEAD~1"
+            fi
+          fi
+          CHANGED_FLOWS=$(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD -- '*.flow-meta.xml')
+
+          if [ -z "$CHANGED_FLOWS" ]; then
+            echo "No flows modified. Skipping flow tests."
+            exit 0
+          fi
+
+          FAILED=0
+          for FILE in $CHANGED_FLOWS; do
+            FLOW_NAME=$(basename "$FILE" .flow-meta.xml)
+
+            # Only run if this flow has at least one FlowTest in the repo
+            TEST_FILES=$(grep -rl "<flowApiName>${FLOW_NAME}</flowApiName>" force-app/main/default/flowtests/ 2>/dev/null)
+            if [ -z "$TEST_FILES" ]; then
+              echo "⏭️  No FlowTest found for $FLOW_NAME. Skipping."
+              continue
+            fi
+
+            # The flow and its tests must already exist in the target org.
+            # On a PR (validate only) a new flow/test is not in the org yet,
+            # so skip it; it runs after the merge deploys it.
+            TEST_NAMES=$(for t in $TEST_FILES; do echo "'$(basename "$t" .flowtest-meta.xml)'"; done | paste -sd, -)
+            IN_ORG=$(sf data query --use-tooling-api --target-org target-org --json \
+              --query "SELECT Id FROM FlowTest WHERE DeveloperName IN ($TEST_NAMES)" | jq '.result.totalSize // 0')
+            if [ "$IN_ORG" -eq 0 ]; then
+              echo "⚠️  $FLOW_NAME has no flow tests in the ${{ env.ENV_NAME }} org yet. Skipping; they will run after deployment."
+              continue
+            fi
+
+            echo "🧪 Running flow tests for: $FLOW_NAME"
+            if ! sf flow run test \
+                --target-org target-org \
+                --test-level RunSpecifiedTests \
+                --class-names "$FLOW_NAME" \
+                --synchronous \
+                --result-format human; then
+              FAILED=1
+            fi
+          done
+
+          if [ $FAILED -eq 1 ]; then
+            echo "Build failed: one or more flow tests failed."
+            exit 1
+          fi
+
+      # Checks that every changed (non-screen) flow has at least 75% element
+      # coverage in the target org. Coverage is read from the Tooling API
+      # objects FlowTestCoverage / FlowElementTestCoverage, which is the same
+      # data Salesforce uses for its 75% flow coverage rule.
+      - name: Check Flow Coverage (min 75%)
+        env:
+          MIN_FLOW_COVERAGE: 75
+        run: |
+          if [ "${{ github.event_name }}" == "pull_request" ]; then
+            BASE="origin/${{ github.base_ref }}"
+          else
+            BASE="${{ github.event.before }}"
+            if [ -z "$BASE" ] || [ "$BASE" == "0000000000000000000000000000000000000000" ]; then
+              BASE="HEAD~1"
+            fi
+          fi
+          CHANGED_FLOWS=$(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD -- '*.flow-meta.xml')
+
+          if [ -z "$CHANGED_FLOWS" ]; then
+            echo "No flows modified. Skipping flow coverage check."
+            exit 0
+          fi
+
+          tq() { sf data query --use-tooling-api --target-org target-org --json --query "$1" | jq -c '.result.records'; }
+
+          FAILED=0
+          for FILE in $CHANGED_FLOWS; do
+            FLOW_NAME=$(basename "$FILE" .flow-meta.xml)
+
+            # Screen flows are exempt from the coverage requirement
+            if grep -q '<processType>Flow</processType>' "$FILE"; then
+              echo "⏭️  $FLOW_NAME is a screen flow. Coverage not required."
+              continue
+            fi
+
+            VERSION_ID=$(tq "SELECT Id FROM Flow WHERE Definition.DeveloperName = '$FLOW_NAME' AND Status = 'Active' ORDER BY VersionNumber DESC LIMIT 1" | jq -r '.[0].Id // empty')
+            if [ -z "$VERSION_ID" ]; then
+              VERSION_ID=$(tq "SELECT Id FROM Flow WHERE Definition.DeveloperName = '$FLOW_NAME' ORDER BY VersionNumber DESC LIMIT 1" | jq -r '.[0].Id // empty')
+            fi
+            if [ -z "$VERSION_ID" ]; then
+              echo "⚠️  $FLOW_NAME not found in ${{ env.ENV_NAME }} org (new flow). Coverage can only be measured after it is deployed."
+              continue
+            fi
+
+            COVERAGE=$(tq "SELECT Id, NumElementsCovered, NumElementsNotCovered FROM FlowTestCoverage WHERE FlowVersionId = '$VERSION_ID'")
+            if [ "$(echo "$COVERAGE" | jq 'length')" -eq 0 ]; then
+              echo "❌ $FLOW_NAME: 0% coverage (no test covers this flow)"
+              FAILED=1
+              continue
+            fi
+
+            # Total = executable elements in this flow version's own metadata.
+            # (NumElementsCovered + NumElementsNotCovered on FlowTestCoverage
+            # counts more than the named elements FlowElementTestCoverage
+            # records, so using it as the denominator understates coverage.)
+            ELEMENT_TYPES='["actionCalls","apexPluginCalls","assignments","collectionProcessors","customErrors","decisions","loops","orchestratedStages","recordCreates","recordDeletes","recordLookups","recordRollbacks","recordUpdates","screens","steps","subflows","transforms","waits"]'
+            ELEMENTS=$(tq "SELECT Metadata FROM Flow WHERE Id = '$VERSION_ID'" | jq -c --argjson t "$ELEMENT_TYPES" '[.[0].Metadata | to_entries[] | select(.key as $k | $t | index($k)) | .value // [] | .[].name] | unique')
+            TOTAL=$(echo "$ELEMENTS" | jq 'length')
+            IDS=$(echo "$COVERAGE" | jq -r '[.[].Id | "'"'"'\(.)'"'"'"] | join(",")')
+            COVERED=$(tq "SELECT ElementName FROM FlowElementTestCoverage WHERE FlowTestCoverageId IN ($IDS)" | jq --argjson e "$ELEMENTS" '[.[].ElementName | select(. as $n | $e | index($n))] | unique | length')
+
+            if [ "$TOTAL" -eq 0 ]; then
+              PERCENT=100
+            else
+              PERCENT=$(( COVERED * 100 / TOTAL ))
+            fi
+
+            if [ "$PERCENT" -lt "$MIN_FLOW_COVERAGE" ]; then
+              echo "❌ $FLOW_NAME: ${PERCENT}% coverage ($COVERED/$TOTAL elements), minimum is ${MIN_FLOW_COVERAGE}%"
+              FAILED=1
+            else
+              echo "✅ $FLOW_NAME: ${PERCENT}% coverage ($COVERED/$TOTAL elements)"
+            fi
+          done
+
+          if [ $FAILED -eq 1 ]; then
+            echo "Build failed: one or more flows are below ${MIN_FLOW_COVERAGE}% coverage."
+            exit 1
           fi
 
       - name: Deploy Destructive Changes

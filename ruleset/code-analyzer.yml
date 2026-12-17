@@ -1,0 +1,32 @@
+engines:
+  pmd:
+    disable_engine: false
+  eslint:
+    disable_engine: false
+  # Disable other engines if you only want PMD and ESLint to run by default
+  retire-js:
+    disable_engine: true
+  regex:
+    disable_engine: true
+  flow:
+    disable_engine: false
+
+rules:
+  pmd:
+    # The CI workflow runs ONLY rules tagged "Pipeline" (--rule-selector Pipeline).
+    # To add a rule to the pipeline, list it here and include "Pipeline" in its tags.
+    # Note: "tags" replaces the rule's default tags, so keep any you still want.
+    ApexCRUDViolation:
+      severity: 3
+      tags: ["Pipeline", "Recommended", "Security"]
+    ApexSOQLInjection:
+      severity: 3
+      tags: ["Pipeline", "Recommended", "Security"]
+    OperationWithLimitsInLoop:
+      severity: 3
+      tags: ["Pipeline", "Recommended", "Performance"]
+    ApexUnitTestClassShouldHaveAsserts:
+      severity: 3
+      tags: ["Pipeline", "Recommended", "Best Practices"]
+
+    # ... add remaining severity 1 & 2 PMD rules here
