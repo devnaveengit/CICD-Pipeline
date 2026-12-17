@@ -3,7 +3,7 @@
 #
 # FLOW:
 # 1. Developer creates PR  → Validation runs automatically
-# 2. Validation passes     → Reviewer approves PR manually  
+# 2. Validation passes     → Reviewer approves PR manually
 # 3. PR merged             → Actual deployment runs
 #
 # BRANCH → ORG MAPPING:
@@ -31,35 +31,33 @@ on:
 
 jobs:
   deploy:
-     permissions:
+    permissions:
       pull-requests: write # Grants permission to create a pull request review. Only necessary if running against pull requests.
       contents: write # Grants permission to check out the repository. Only necessary for private repos.
       actions: read # Grants permission to read the in-progress actions. Only necessary for private repos.
-     runs-on: ubuntu-latest
+    runs-on: ubuntu-latest
 
-     steps:
-
+    steps:
       - name: Checkout Full Git History
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
           ref: ${{ github.head_ref || github.ref_name }}
 
-
       # PREREQUISITES - Only needed if the runner doesn't already satisfy these requirements.
       - name: Ensure node v20.9.0 or greater
         uses: actions/setup-node@v5
         with:
-          node-version: '>=20.9.0'
+          node-version: ">=20.9.0"
       - name: Ensure java v11 or greater
         uses: actions/setup-java@v5
         with:
-          java-version: '>=11'
-          distribution: 'zulu'
+          java-version: ">=11"
+          distribution: "zulu"
       - name: Ensure python v3.10 or greater
         uses: actions/setup-python@v6
         with:
-          python-version: '>=3.10'
+          python-version: ">=3.10"
 
       - name: Install Salesforce CLI
         run: |
@@ -112,7 +110,7 @@ jobs:
             echo "Build failed: One or more modified LWC components are missing unit tests."
             exit 1
           fi    
-          
+
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then
@@ -121,8 +119,8 @@ jobs:
             npm install
           fi
 
-      - name: Run Jest tests
-        run: npm test -- --ci   
+      - name: Run Jest tests (min 75% line coverage)
+        run: npx sfdx-lwc-jest --coverage -- --ci
 
       - name: Check Prettier formatting
         run: npm run prettier
@@ -142,21 +140,22 @@ jobs:
             echo "✅ Code already formatted."
           fi
 
+      - name: Install Salesforce Code Analyzer Plugin
+        run: sf plugins install code-analyzer@latest
+
       - name: Run Salesforce Code Analyzer
         id: run-code-analyzer
         uses: forcedotcom/run-code-analyzer@v2
         with:
-          run-arguments: --config-file ./ruleset/code-analyzer.yml --rule-selector "pmd:(1,2)" --rule-selector "eslint:Recommended" --workspace . --view detail --output-file sfca_results.html --output-file sfca_results.json 
+          run-arguments: --config-file ./ruleset/code-analyzer.yml --rule-selector Pipeline --workspace . --view detail --output-file sfca_results.html --output-file sfca_results.json
           results-artifact-name: salesforce-code-analyzer-results
           github-token: ${{ github.token }}
-
 
       - name: Fail on Critical/High Violations (Changed Files Only)
         if: |
           steps.run-code-analyzer.outputs.num-sev1-violations-in-changed-files > 0 ||
           steps.run-code-analyzer.outputs.num-sev2-violations-in-changed-files > 0
         run: exit 1
-
 
       - name: Install sfdx-git-delta
         run: echo y | sf plugins install sfdx-git-delta
@@ -188,15 +187,13 @@ jobs:
             echo "ENV_NAME=PROD" >> $GITHUB_ENV
           fi
 
-      
-
         # Create JWT key file from secret
       - name: Create JWT Key File
         run: |
           echo "${{ secrets.SF_JWT_KEY }}" > jwt-key.txt
           chmod 600 jwt-key.txt
 
-    # Authenticate to Salesforce using JWT
+      # Authenticate to Salesforce using JWT
       - name: Authenticate to Salesforce
         run: |
           sf org login jwt \
@@ -206,9 +203,6 @@ jobs:
             --instance-url ${{ secrets.SF_INSTANCE_URL }} \
             --alias target-org \
             --set-default
-
-      
-
 
       - name: Generate Delta Package
         run: |
@@ -379,8 +373,7 @@ jobs:
             echo "Build failed: one or more flows are below ${MIN_FLOW_COVERAGE}% coverage."
             exit 1
           fi
-     
-     
+
       # Reads specified-tests.txt (repo root). Class names may be separated by
       # commas, spaces or new lines; lines starting with # are ignored.
       # If the file is missing or blank, the branch's default TEST_LEVEL is used.
@@ -453,5 +446,3 @@ jobs:
           else
             echo "No destructive changes found. Skipping."
           fi
-
-      
