@@ -182,7 +182,7 @@ jobs:
                [ "${{ github.base_ref }}" == "uat" ]; then
             echo "SF_CLIENT_ID=${{ secrets.SF_CLIENT_ID_UAT }}" >> $GITHUB_ENV
             echo "SF_USERNAME=${{ secrets.SF_USERNAME_UAT }}" >> $GITHUB_ENV
-            echo "SF_INSTANCE_URL=${{ secrets.SF_INSTANCE_URL_UAT }}" >> $GITHUB_ENV
+            echo "SF_INSTANCE_URL=${{ secrets.SF_INSTANCE_URL }}" >> $GITHUB_ENV
             echo "TEST_LEVEL=RunLocalTests" >> $GITHUB_ENV
             echo "ENV_NAME=UAT" >> $GITHUB_ENV
 
@@ -371,13 +371,38 @@ jobs:
               continue
             fi
 
+            # Run asynchronously: a --synchronous run passes but does NOT
+            # record FlowTestCoverage, so the coverage check would see 0%.
             echo "🧪 Running flow tests for: $FLOW_NAME"
-            if ! sf flow run test \
+            RUN_ID=$(sf flow run test \
                 --target-org target-org \
                 --test-level RunSpecifiedTests \
                 --class-names "$FLOW_NAME" \
-                --synchronous \
-                --result-format human; then
+                --code-coverage \
+                --json | jq -r '.result.testRunId // empty')
+            if [ -z "$RUN_ID" ]; then
+              echo "❌ Could not start flow tests for $FLOW_NAME"
+              FAILED=1
+              continue
+            fi
+
+            # Wait for the test run to finish, up to 10 minutes
+            STATUS=""
+            for i in $(seq 1 60); do
+              STATUS=$(sf data query --target-org target-org --json \
+                --query "SELECT Status FROM ApexTestRunResult WHERE AsyncApexJobId = '$RUN_ID'" | jq -r '.result.records[0].Status // empty')
+              case "$STATUS" in Completed|Failed|Aborted) break ;; esac
+              sleep 10
+            done
+            if [ "$STATUS" != "Completed" ]; then
+              echo "❌ Flow test run $RUN_ID for $FLOW_NAME ended with status: ${STATUS:-timeout}"
+              FAILED=1
+              continue
+            fi
+
+            sf flow get test --target-org target-org --test-run-id "$RUN_ID" --result-format human
+            FAILING=$(sf flow get test --target-org target-org --test-run-id "$RUN_ID" --json | jq '.result.summary.failing // 1')
+            if [ "$FAILING" -ne 0 ]; then
               FAILED=1
             fi
           done
