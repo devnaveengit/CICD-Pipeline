@@ -25,4 +25,9 @@ rules:
     OperationWithLimitsInLoop:
       severity: 2
       tags: ["Pipeline", "Recommended", "Performance"]
+
+    ApexUnitTestClassShouldHaveAsserts:
+      severity: 2
+      tags: ["Pipeline", "Recommended", "Best Practices"]
+
     # ... add remaining severity 1 & 2 PMD rules here
