@@ -9,6 +9,13 @@ module.exports = {
     "force-app/**/lwc/**/*.js",
     "!force-app/**/lwc/**/__tests__/**"
   ],
+
+  testPathIgnorePatterns: [
+    "/node_modules/",
+    "<rootDir>/e2e/",
+    "<rootDir>/tests/"
+  ],
+
   // Fail the test run if line coverage is below 75%.
   coverageThreshold: {
     global: {
