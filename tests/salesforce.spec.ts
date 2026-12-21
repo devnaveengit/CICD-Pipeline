@@ -103,6 +103,10 @@ test('open Salesforce org', async ({ page }) => {
   }
 
   await expect(page).toHaveURL(LIGHTNING_URL);
+  await page.getByRole('button', { name: 'App Launcher' }).click();
+  await page.getByRole('combobox', { name: 'Search apps and items...' }).fill('Sales');
+
+  await page.getByRole('option', { name: 'Sales', exact: true }).click();
   await page.getByRole('link', { name: 'Accounts' }).click();
   // Wait for the Accounts list to open before looking for its "New" button
   await page.waitForURL('**/lightning/o/Account/**');
