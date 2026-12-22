@@ -332,13 +332,20 @@ jobs:
             echo "No Salesforce metadata changes found. Skipping deployment."
           fi
 
+      # Playwright tests the UI in the real org, so it only runs after the
+      # deploy (push). On a PR the validate step deploys nothing, so new or
+      # changed LWCs would not be in the org yet.
       - name: Install Playwright Browsers
+        if: github.event_name == 'push'
         run: npx playwright install --with-deps
 
       - name: Run Playwright tests
+        if: github.event_name == 'push'
         run: npx playwright test
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
+
+      - name: Upload Playwright Report
+        if: ${{ github.event_name == 'push' && !cancelled() }}
+        uses: actions/upload-artifact@v4
         with:
           name: playwright-report
           path: playwright-report/
