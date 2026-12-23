@@ -210,17 +210,18 @@ jobs:
       - name: Authenticate Dev Hub
         if: github.event_name == 'pull_request'
         env:
-          DEVHUB_CLIENT_ID: ${{ secrets.SF_CLIENT_ID_PROD }}
-          DEVHUB_USERNAME: ${{ secrets.SF_USERNAME_PROD }}
-          DEVHUB_INSTANCE_URL: ${{ secrets.SF_INSTANCE_URL_PROD }}
+          DEVHUB_SFDX_AUTH_URL: ${{ secrets.SF_AUTH_URL_PROD }}
         run: |
-          sf org login jwt \
-            --client-id "$DEVHUB_CLIENT_ID" \
-            --jwt-key-file jwt-key.txt \
-            --username "$DEVHUB_USERNAME" \
-            --instance-url "$DEVHUB_INSTANCE_URL" \
+          if [ -z "$DEVHUB_SFDX_AUTH_URL" ]; then
+            echo "❌ DEVHUB_SFDX_AUTH_URL secret is not set"
+            exit 1
+          fi
+          printf '%s' "$DEVHUB_SFDX_AUTH_URL" > devhub.sfdx
+          sf org login sfdx-url \
+            --sfdx-url-file devhub.sfdx \
             --alias devhub \
             --set-default-dev-hub
+          rm -f devhub.sfdx
 
       - name: Create Scratch Org
         if: github.event_name == 'pull_request'
