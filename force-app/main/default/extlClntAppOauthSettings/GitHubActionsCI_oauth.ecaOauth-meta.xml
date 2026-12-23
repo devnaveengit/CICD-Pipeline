@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<ExtlClntAppOauthSettings xmlns="http://soap.sforce.com/2006/04/metadata">
+    <commaSeparatedOauthScopes
+  >Api, Full, RefreshToken</commaSeparatedOauthScopes>
+    <externalClientApplication>GitHubActionsCI</externalClientApplication>
+    <isFirstPartyAppEnabled>false</isFirstPartyAppEnabled>
+    <label>GitHubActionsCI_oauth</label>
+    <oauthLink>00DC4000006HNWF:888C40000004Y6L</oauthLink>
+</ExtlClntAppOauthSettings>
