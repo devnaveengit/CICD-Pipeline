@@ -36,6 +36,8 @@ jobs:
       contents: write # Grants permission to check out the repository. Only necessary for private repos.
       actions: read # Grants permission to read the in-progress actions. Only necessary for private repos.
     runs-on: ubuntu-latest
+    env:
+      SCRATCH_ALIAS: ci-scratch
 
     steps:
       - name: Checkout Full Git History
@@ -195,11 +197,57 @@ jobs:
             echo "ENV_NAME=PROD" >> $GITHUB_ENV
           fi
 
-        # Create JWT key file from secret
+      # Create JWT key file from secret
       - name: Create JWT Key File
         run: |
           echo "${{ secrets.SF_JWT_KEY }}" > jwt-key.txt
           chmod 600 jwt-key.txt
+
+      # Scratch org checks run on PRs only: a push (merge) deploys straight
+      # to the target org, so it does not need a scratch org.
+      # DEVHUB_SFDX_AUTH_URL is the Dev Hub's SFDX auth URL (force://...),
+      # from: sf org display --target-org <devhub> --verbose --json (sfdxAuthUrl)
+      - name: Authenticate Dev Hub
+        if: github.event_name == 'pull_request'
+        env:
+          DEVHUB_CLIENT_ID: ${{ secrets.SF_CLIENT_ID_PROD }}
+          DEVHUB_USERNAME: ${{ secrets.SF_USERNAME_PROD }}
+          DEVHUB_INSTANCE_URL: ${{ secrets.SF_INSTANCE_URL_PROD }}
+        run: |
+          sf org login jwt \
+            --client-id "$DEVHUB_CLIENT_ID" \
+            --jwt-key-file jwt-key.txt \
+            --username "$DEVHUB_USERNAME" \
+            --instance-url "$DEVHUB_INSTANCE_URL" \
+            --alias devhub \
+            --set-default-dev-hub
+
+      - name: Create Scratch Org
+        if: github.event_name == 'pull_request'
+        run: |
+          sf org create scratch \
+            --definition-file config/project-scratch-def.json \
+            --alias $SCRATCH_ALIAS \
+            --target-dev-hub devhub \
+            --duration-days 1 \
+            --set-default \
+            --wait 15
+
+      - name: Deploy UI (LWC) and Flow Metadata
+        if: github.event_name == 'pull_request'
+        run: |
+          sf project deploy start \
+            --source-dir force-app \
+            --target-org $SCRATCH_ALIAS \
+            --wait 15
+
+      - name: Run Declarative Flow Tests
+        if: github.event_name == 'pull_request'
+        run: |
+          sf flow run test \
+            --target-org $SCRATCH_ALIAS \
+            --result-format human \
+            --wait 10
 
       # Authenticate to Salesforce using JWT
       - name: Authenticate to Salesforce
