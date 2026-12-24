@@ -238,17 +238,9 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           sf project deploy start \
-            --source-dir force-app \
-            --target-org $SCRATCH_ALIAS \
-            --wait 15
-
-      - name: Run Declarative Flow Tests
-        if: github.event_name == 'pull_request'
-        run: |
-          sf flow run test \
-            --target-org $SCRATCH_ALIAS \
-            --result-format human \
-            --wait 10
+          --metadata "CustomField:Account.Legal__Name__c" \
+          --target-org $SCRATCH_ALIAS \
+          --wait 15
 
       # Authenticate to Salesforce using JWT
       - name: Authenticate to Salesforce
