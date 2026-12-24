@@ -36,6 +36,8 @@ jobs:
       contents: write # Grants permission to check out the repository. Only necessary for private repos.
       actions: read # Grants permission to read the in-progress actions. Only necessary for private repos.
     runs-on: ubuntu-latest
+    env:
+      SCRATCH_ALIAS: ci-scratch
 
     steps:
       - name: Checkout Full Git History
@@ -195,11 +197,50 @@ jobs:
             echo "ENV_NAME=PROD" >> $GITHUB_ENV
           fi
 
-        # Create JWT key file from secret
+      # Create JWT key file from secret
       - name: Create JWT Key File
         run: |
           echo "${{ secrets.SF_JWT_KEY }}" > jwt-key.txt
           chmod 600 jwt-key.txt
+
+      # Scratch org checks run on PRs only: a push (merge) deploys straight
+      # to the target org, so it does not need a scratch org.
+      # DEVHUB_SFDX_AUTH_URL is the Dev Hub's SFDX auth URL (force://...),
+      # from: sf org display --target-org <devhub> --verbose --json (sfdxAuthUrl)
+      - name: Authenticate Dev Hub
+        if: github.event_name == 'pull_request'
+        env:
+          DEVHUB_SFDX_AUTH_URL: ${{ secrets.SF_AUTH_URL_PROD }}
+        run: |
+          if [ -z "$DEVHUB_SFDX_AUTH_URL" ]; then
+            echo "❌ DEVHUB_SFDX_AUTH_URL secret is not set"
+            exit 1
+          fi
+          printf '%s' "$DEVHUB_SFDX_AUTH_URL" > devhub.sfdx
+          sf org login sfdx-url \
+            --sfdx-url-file devhub.sfdx \
+            --alias devhub \
+            --set-default-dev-hub
+          rm -f devhub.sfdx
+
+      - name: Create Scratch Org
+        if: github.event_name == 'pull_request'
+        run: |
+          sf org create scratch \
+            --definition-file config/project-scratch-def.json \
+            --alias $SCRATCH_ALIAS \
+            --target-dev-hub devhub \
+            --duration-days 1 \
+            --set-default \
+            --wait 15
+
+      - name: Deploy UI (LWC) and Flow Metadata
+        if: github.event_name == 'pull_request'
+        run: |
+          sf project deploy start \
+          --source-dir force-app/main/default/objects/Account/fields/Legal__Name__c.field-meta.xml \
+          --target-org $SCRATCH_ALIAS \
+          --wait 15
 
       # Authenticate to Salesforce using JWT
       - name: Authenticate to Salesforce
