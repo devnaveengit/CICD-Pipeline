@@ -1,13 +1,28 @@
 {
   "orgName": "Demo company",
   "edition": "Enterprise",
-  "features": ["LightningSalesConsole"],
+  "features": [
+    "LightningSalesConsole",
+    "EnableSetPasswordInApi",
+    "ServiceCloud",
+    "SalesConsole",
+    "ContactsToMultipleAccounts",
+    "PersonAccounts",
+    "Knowledge",
+    "StateAndCountryPicklist"
+  ],
   "settings": {
     "lightningExperienceSettings": {
       "enableS1DesktopEnabled": true
     },
     "mobileSettings": {
       "enableS1EncryptedStoragePref2": false
+    },
+    "quoteSettings": {
+      "enableQuote": true
+    },
+    "opportunitySettings": {
+      "enableOpportunityTeam": true
     }
   }
 }
