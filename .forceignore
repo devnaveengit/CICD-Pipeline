@@ -18,3 +18,53 @@ node_modules/
 **/profiles/**
 **/settings/**
 **/connectedApps/**
+
+
+# Scratch-org-only exclusions. Appended to .forceignore by the
+# "Deploy All Metadata to Scratch Org" step, then reverted.
+
+# Standard apps the scratch org does not allow to be created
+**/applications/standard__HVSConsole.app-meta.xml
+**/applications/standard__LightningSales.app-meta.xml
+**/applications/standard__LightningSalesConsole.app-meta.xml
+
+# Apps with logoVersion but no logo
+**/applications/Inside_Sales.app-meta.xml
+**/applications/Sales_Leader.app-meta.xml
+**/applications/Sales_Operations.app-meta.xml
+**/applications/Success_Manager.app-meta.xml
+
+# Salesforce-managed components
+**/managedContentTypes/**
+**/permissionsets/sfdcInternalInt__sfdc_activityplatform.permissionset-meta.xml
+**/objects/Idea/recordTypes/**
+
+# Report types retrieved with an empty baseObject / missing relationship
+**/reportTypes/Cadences_amp_Steps.reportType-meta.xml
+**/reportTypes/Call_Script_Monthly_Engagement.reportType-meta.xml
+**/reportTypes/Call_Template.reportType-meta.xml
+**/reportTypes/Email_Template.reportType-meta.xml
+**/reportTypes/Email_Template_Monthly_Engagement.reportType-meta.xml
+**/reportTypes/Forecasting_Items_with_Historical_Trending.reportType-meta.xml
+**/reportTypes/Sales_Cadences_Steps_with_Monthly_Metrics.reportType-meta.xml
+**/reportTypes/Sales_Cadences_amp_Trackers.reportType-meta.xml
+**/reportTypes/Sales_Cadences_and_Trackers_Inner_join.reportType-meta.xml
+
+# List views using Sales Engagement (ACTION_CADENCE) columns
+**/objects/Contact/listViews/AllContacts.listView-meta.xml
+**/objects/Contact/listViews/MyContacts.listView-meta.xml
+**/objects/Lead/listViews/AllOpenLeads.listView-meta.xml
+**/objects/Lead/listViews/My_Leads.listView-meta.xml
+
+# Dashboards with incompatible chart settings
+**/dashboards/Sales_and_Marketing_Dashboards/Best_Practice_Leads_Dashboard.dashboard-meta.xml
+**/dashboards/Sales_and_Marketing_Dashboards/Best_Practices_Dashboard6.dashboard-meta.xml
+
+# Org-specific or incomplete metadata
+**/cleanDataServices/DataCloudCompanyMatch.cleanDataService-meta.xml
+**/cleanDataServices/DataCloudLeadAppend.cleanDataService-meta.xml
+**/debugLevels/**
+**/emailservices/**
+**/flowDefinitions/**
+**/profilePasswordPolicies/**
+**/profileSessionSettings/**

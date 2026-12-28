@@ -22,6 +22,9 @@
     },
     "opportunitySettings": {
       "enableOpportunityTeam": true
+    },
+    "campaignSettings": {
+      "enableCampaignInfluence2": true
     }
   }
 }
