@@ -234,11 +234,11 @@ jobs:
             --set-default \
             --wait 15
 
-      - name: Deploy UI (LWC) and Flow Metadata
+      - name: Deploy All Metadata to Scratch Org
         if: github.event_name == 'pull_request'
         run: |
           sf project deploy start \
-          --source-dir force-app/main/default/objects/Account/fields/Legal_Name__c.field-meta.xml \
+          --source-dir force-app \
           --target-org $SCRATCH_ALIAS \
           --wait 15
 
