@@ -392,10 +392,6 @@
                     <value>Lead</value>
                 </componentInstanceProperties>
                 <componentInstanceProperties>
-                    <name>filterName</name>
-                    <value>My_Leads</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
                     <name>hideActionBar</name>
                     <value>false</value>
                 </componentInstanceProperties>
