@@ -234,144 +234,13 @@ jobs:
             --set-default \
             --wait 15
 
-      - name: Deploy UI (LWC) and Flow Metadata
+      - name: Deploy All Metadata to Scratch Org
         if: github.event_name == 'pull_request'
         run: |
           sf project deploy start \
-          --source-dir force-app/main/default/objects/Account/fields/Legal_Name__c.field-meta.xml \
+          --source-dir force-app \
           --target-org $SCRATCH_ALIAS \
           --wait 15
-
-      # Authenticate to Salesforce using JWT
-      - name: Authenticate to Salesforce
-        run: |
-          echo "ref_name=${{ github.ref_name }}  base_ref=${{ github.base_ref }}  ENV_NAME=${ENV_NAME:-<none matched>}"
-          MISSING=0
-          for v in SF_CLIENT_ID SF_USERNAME SF_INSTANCE_URL; do
-            if [ -z "${!v}" ]; then
-              echo "❌ $v is empty"
-              MISSING=1
-            else
-              echo "✅ $v is set"
-            fi
-          done
-          if [ $MISSING -eq 1 ]; then
-            echo "Salesforce credentials not set for this branch. Check the 'Set Environment Variables by Branch' step and repo secrets."
-            exit 1
-          fi
-          echo "🔐 Authenticating to ${{ env.ENV_NAME }} org"
-          sf org login jwt \
-            --client-id "$SF_CLIENT_ID" \
-            --jwt-key-file jwt-key.txt \
-            --username "$SF_USERNAME" \
-            --instance-url "$SF_INSTANCE_URL" \
-            --alias target-org \
-            --set-default
-
-      - name: Generate Delta Package
-        run: |
-          mkdir -p delta
-          sf sgd source delta \
-            --to HEAD \
-            --from HEAD~1 \
-            --output-dir delta \
-            --source-dir force-app \
-            --generate-delta
-          echo "====== Delta Components for ${{ env.ENV_NAME }} ======"
-          cat delta/package/package.xml
-
-      - name: Check that every changed Flow has a FlowTest file
-        run: |
-          # PR   -> compare against the target branch
-          # Push -> compare against the commit before the push
-          if [ "${{ github.event_name }}" == "pull_request" ]; then
-            BASE="origin/${{ github.base_ref }}"
-          else
-            BASE="${{ github.event.before }}"
-            if [ -z "$BASE" ] || [ "$BASE" == "0000000000000000000000000000000000000000" ]; then
-              BASE="HEAD~1"
-            fi
-          fi
-          echo "Comparing changes against: $BASE"
-          CHANGED_FLOWS=$(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD -- '*.flow-meta.xml')
-
-          if [ -z "$CHANGED_FLOWS" ]; then
-            echo "No flows modified."
-            exit 0
-          fi
-
-          MISSING=0
-          for FILE in $CHANGED_FLOWS; do
-            FLOW_NAME=$(basename "$FILE" .flow-meta.xml)
-            if ! grep -rnq "<flowApiName>${FLOW_NAME}</flowApiName>" force-app/main/default/flowtests/ 2>/dev/null; then
-              echo "❌ Missing FlowTest for modified flow: $FLOW_NAME"
-              MISSING=1
-            else
-              echo "✅ FlowTest found for: $FLOW_NAME"
-            fi
-          done
-
-          if [ $MISSING -eq 1 ]; then
-            exit 1
-          fi
-
-      # Reads specified-tests.txt (repo root). Class names may be separated by
-      # commas, spaces or new lines; lines starting with # are ignored.
-      # If the file is missing or blank, the branch's default TEST_LEVEL is used.
-      - name: Read Specified Tests
-        run: |
-          SPECIFIED_TESTS=""
-          if [ -f specified-tests.txt ]; then
-            SPECIFIED_TESTS=$(sed -e 's/#.*//' -e 's/\r//g' specified-tests.txt | tr ',' ' ' | xargs)
-          fi
-          echo "SPECIFIED_TESTS=$SPECIFIED_TESTS" >> $GITHUB_ENV
-          if [ -n "$SPECIFIED_TESTS" ]; then
-            echo "🧪 Running specified tests: $SPECIFIED_TESTS"
-          else
-            echo "ℹ️ specified-tests.txt is blank. Using default test level: ${{ env.TEST_LEVEL }}"
-          fi
-
-      - name: Validate Delta (${{ env.ENV_NAME }})
-        if: github.event_name == 'pull_request'
-        run: |
-          if grep -q '<members>' delta/package/package.xml; then
-            if [ -n "$SPECIFIED_TESTS" ]; then
-              TEST_ARGS=(--test-level RunSpecifiedTests)
-              for t in $SPECIFIED_TESTS; do TEST_ARGS+=(--tests "$t"); done
-            else
-              VALIDATE_TEST_LEVEL=${{ env.TEST_LEVEL }}
-              if [ "$VALIDATE_TEST_LEVEL" == "NoTestRun" ]; then
-                VALIDATE_TEST_LEVEL="RunLocalTests"
-              fi
-              TEST_ARGS=(--test-level "$VALIDATE_TEST_LEVEL")
-            fi
-            sf project deploy validate \
-              --manifest delta/package/package.xml \
-              --target-org target-org \
-              "${TEST_ARGS[@]}" \
-              --wait 60
-          else
-            echo "No Salesforce metadata changes found. Skipping validation."
-          fi
-
-      - name: Deploy Delta to ${{ env.ENV_NAME }}
-        if: github.event_name == 'push'
-        run: |
-          if grep -q '<members>' delta/package/package.xml; then
-            if [ -n "$SPECIFIED_TESTS" ]; then
-              TEST_ARGS=(--test-level RunSpecifiedTests)
-              for t in $SPECIFIED_TESTS; do TEST_ARGS+=(--tests "$t"); done
-            else
-              TEST_ARGS=(--test-level "${{ env.TEST_LEVEL }}")
-            fi
-            sf project deploy start \
-              --manifest delta/package/package.xml \
-              --target-org target-org \
-              "${TEST_ARGS[@]}" \
-              --wait 60
-          else
-            echo "No Salesforce metadata changes found. Skipping deployment."
-          fi
 
       # Playwright tests the UI in the real org, so it only runs after the
       # deploy (push). On a PR the validate step deploys nothing, so new or
@@ -550,6 +419,137 @@ jobs:
           if [ $FAILED -eq 1 ]; then
             echo "Build failed: one or more flows are below ${MIN_FLOW_COVERAGE}% coverage."
             exit 1
+          fi
+
+      # Authenticate to Salesforce using JWT
+      - name: Authenticate to Salesforce
+        run: |
+          echo "ref_name=${{ github.ref_name }}  base_ref=${{ github.base_ref }}  ENV_NAME=${ENV_NAME:-<none matched>}"
+          MISSING=0
+          for v in SF_CLIENT_ID SF_USERNAME SF_INSTANCE_URL; do
+            if [ -z "${!v}" ]; then
+              echo "❌ $v is empty"
+              MISSING=1
+            else
+              echo "✅ $v is set"
+            fi
+          done
+          if [ $MISSING -eq 1 ]; then
+            echo "Salesforce credentials not set for this branch. Check the 'Set Environment Variables by Branch' step and repo secrets."
+            exit 1
+          fi
+          echo "🔐 Authenticating to ${{ env.ENV_NAME }} org"
+          sf org login jwt \
+            --client-id "$SF_CLIENT_ID" \
+            --jwt-key-file jwt-key.txt \
+            --username "$SF_USERNAME" \
+            --instance-url "$SF_INSTANCE_URL" \
+            --alias target-org \
+            --set-default
+
+      - name: Generate Delta Package
+        run: |
+          mkdir -p delta
+          sf sgd source delta \
+            --to HEAD \
+            --from HEAD~1 \
+            --output-dir delta \
+            --source-dir force-app \
+            --generate-delta
+          echo "====== Delta Components for ${{ env.ENV_NAME }} ======"
+          cat delta/package/package.xml
+
+      - name: Check that every changed Flow has a FlowTest file
+        run: |
+          # PR   -> compare against the target branch
+          # Push -> compare against the commit before the push
+          if [ "${{ github.event_name }}" == "pull_request" ]; then
+            BASE="origin/${{ github.base_ref }}"
+          else
+            BASE="${{ github.event.before }}"
+            if [ -z "$BASE" ] || [ "$BASE" == "0000000000000000000000000000000000000000" ]; then
+              BASE="HEAD~1"
+            fi
+          fi
+          echo "Comparing changes against: $BASE"
+          CHANGED_FLOWS=$(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD -- '*.flow-meta.xml')
+
+          if [ -z "$CHANGED_FLOWS" ]; then
+            echo "No flows modified."
+            exit 0
+          fi
+
+          MISSING=0
+          for FILE in $CHANGED_FLOWS; do
+            FLOW_NAME=$(basename "$FILE" .flow-meta.xml)
+            if ! grep -rnq "<flowApiName>${FLOW_NAME}</flowApiName>" force-app/main/default/flowtests/ 2>/dev/null; then
+              echo "❌ Missing FlowTest for modified flow: $FLOW_NAME"
+              MISSING=1
+            else
+              echo "✅ FlowTest found for: $FLOW_NAME"
+            fi
+          done
+
+          if [ $MISSING -eq 1 ]; then
+            exit 1
+          fi
+
+      # Reads specified-tests.txt (repo root). Class names may be separated by
+      # commas, spaces or new lines; lines starting with # are ignored.
+      # If the file is missing or blank, the branch's default TEST_LEVEL is used.
+      - name: Read Specified Tests
+        run: |
+          SPECIFIED_TESTS=""
+          if [ -f specified-tests.txt ]; then
+            SPECIFIED_TESTS=$(sed -e 's/#.*//' -e 's/\r//g' specified-tests.txt | tr ',' ' ' | xargs)
+          fi
+          echo "SPECIFIED_TESTS=$SPECIFIED_TESTS" >> $GITHUB_ENV
+          if [ -n "$SPECIFIED_TESTS" ]; then
+            echo "🧪 Running specified tests: $SPECIFIED_TESTS"
+          else
+            echo "ℹ️ specified-tests.txt is blank. Using default test level: ${{ env.TEST_LEVEL }}"
+          fi
+
+      - name: Validate Delta (${{ env.ENV_NAME }})
+        if: github.event_name == 'pull_request'
+        run: |
+          if grep -q '<members>' delta/package/package.xml; then
+            if [ -n "$SPECIFIED_TESTS" ]; then
+              TEST_ARGS=(--test-level RunSpecifiedTests)
+              for t in $SPECIFIED_TESTS; do TEST_ARGS+=(--tests "$t"); done
+            else
+              VALIDATE_TEST_LEVEL=${{ env.TEST_LEVEL }}
+              if [ "$VALIDATE_TEST_LEVEL" == "NoTestRun" ]; then
+                VALIDATE_TEST_LEVEL="RunLocalTests"
+              fi
+              TEST_ARGS=(--test-level "$VALIDATE_TEST_LEVEL")
+            fi
+            sf project deploy validate \
+              --manifest delta/package/package.xml \
+              --target-org target-org \
+              "${TEST_ARGS[@]}" \
+              --wait 60
+          else
+            echo "No Salesforce metadata changes found. Skipping validation."
+          fi
+
+      - name: Deploy Delta to ${{ env.ENV_NAME }}
+        if: github.event_name == 'push'
+        run: |
+          if grep -q '<members>' delta/package/package.xml; then
+            if [ -n "$SPECIFIED_TESTS" ]; then
+              TEST_ARGS=(--test-level RunSpecifiedTests)
+              for t in $SPECIFIED_TESTS; do TEST_ARGS+=(--tests "$t"); done
+            else
+              TEST_ARGS=(--test-level "${{ env.TEST_LEVEL }}")
+            fi
+            sf project deploy start \
+              --manifest delta/package/package.xml \
+              --target-org target-org \
+              "${TEST_ARGS[@]}" \
+              --wait 60
+          else
+            echo "No Salesforce metadata changes found. Skipping deployment."
           fi
 
       - name: Deploy Destructive Changes

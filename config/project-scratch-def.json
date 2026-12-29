@@ -1,6 +1,6 @@
 {
   "orgName": "Demo company",
-  "edition": "Enterprise",
+  "sourceOrg": "00DdN000016CCB8",
   "features": [
     "LightningSalesConsole",
     "EnableSetPasswordInApi",
@@ -8,7 +8,8 @@
     "ContactsToMultipleAccounts",
     "PersonAccounts",
     "Knowledge",
-    "StateAndCountryPicklist"
+    "StateAndCountryPicklist",
+    "CampaignInfluence2"
   ],
   "settings": {
     "lightningExperienceSettings": {
@@ -22,6 +23,9 @@
     },
     "opportunitySettings": {
       "enableOpportunityTeam": true
+    },
+    "campaignSettings": {
+      "enableCampaignInfluence2": true
     }
   }
 }

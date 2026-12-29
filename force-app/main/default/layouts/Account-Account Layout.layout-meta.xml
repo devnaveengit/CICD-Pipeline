@@ -268,14 +268,6 @@
         <relatedList>RelatedAccountCampaignList</relatedList>
     </relatedLists>
     <relatedLists>
-        <fields>CAMPAIGN.NAME</fields>
-        <fields>OPPORTUNITY.NAME</fields>
-        <fields>OPPORTUNITY.AMOUNT</fields>
-        <fields>REVENUE_SHARE</fields>
-        <fields>CONTACT.NAME</fields>
-        <relatedList>RelatedCampaignInfluence2List</relatedList>
-    </relatedLists>
-    <relatedLists>
         <relatedList>RelatedContentNoteList</relatedList>
     </relatedLists>
     <relatedLists>
