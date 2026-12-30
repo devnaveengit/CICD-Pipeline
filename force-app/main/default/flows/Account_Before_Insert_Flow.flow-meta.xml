@@ -87,8 +87,8 @@
     </processMetadataValues>
     <processType>AutoLaunchedFlow</processType>
     <recordUpdates>
-        <name>Update_Industry_to_Agriculture1</name>
-        <label>Update Industry to Agriculture</label>
+        <name>Update_Industry_to_Agriculture</name>
+        <label>Update Industry to Agriculture 1</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
