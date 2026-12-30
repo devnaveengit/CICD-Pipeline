@@ -1,31 +1,4 @@
 {
   "orgName": "Demo company",
-  "sourceOrg": "00DdN000016CCB8",
-  "features": [
-    "LightningSalesConsole",
-    "EnableSetPasswordInApi",
-    "ServiceCloud",
-    "ContactsToMultipleAccounts",
-    "PersonAccounts",
-    "Knowledge",
-    "StateAndCountryPicklist",
-    "CampaignInfluence2"
-  ],
-  "settings": {
-    "lightningExperienceSettings": {
-      "enableS1DesktopEnabled": true
-    },
-    "mobileSettings": {
-      "enableS1EncryptedStoragePref2": false
-    },
-    "quoteSettings": {
-      "enableQuote": true
-    },
-    "opportunitySettings": {
-      "enableOpportunityTeam": true
-    },
-    "campaignSettings": {
-      "enableCampaignInfluence2": true
-    }
-  }
+  "sourceOrg": "00DdN000016CCB8"
 }

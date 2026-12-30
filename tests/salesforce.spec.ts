@@ -11,7 +11,7 @@ const TARGET_ORG = process.env.SF_TARGET_ORG || '';
  * (--url-only = only return the URL, don't open a browser)
  */
 function getOrgLoginUrl(): string {
-  const result = runSf('org open --url-only');
+  const result = runSf('org open --url-only --path lightning/page/home');
   if (!result.result?.url) {
     throw new Error(`Could not get org URL from sf: ${JSON.stringify(result)}`);
   }
@@ -247,3 +247,4 @@ test('full Data', async ({ page }) => {
   await expect(page.getByText('Success', { exact: true })).toBeVisible();
   
 })
+

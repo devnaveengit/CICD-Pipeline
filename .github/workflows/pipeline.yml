@@ -242,19 +242,21 @@ jobs:
           --target-org $SCRATCH_ALIAS \
           --wait 15
 
-      # Playwright tests the UI in the real org, so it only runs after the
-      # deploy (push). On a PR the validate step deploys nothing, so new or
-      # changed LWCs would not be in the org yet.
+      # Playwright and flow tests run in the scratch org: the full force-app
+      # source is deployed there, so new or changed LWCs, flows and flow
+      # tests already exist before the target org is touched.
       - name: Install Playwright Browsers
-        if: github.event_name == 'push'
+        if: github.event_name == 'pull_request'
         run: npx playwright install --with-deps
 
       - name: Run Playwright tests
-        if: github.event_name == 'push'
+        if: github.event_name == 'pull_request'
+        env:
+          SF_TARGET_ORG: ${{ env.SCRATCH_ALIAS }}
         run: npx playwright test
 
       - name: Upload Playwright Report
-        if: ${{ github.event_name == 'push' && !cancelled() }}
+        if: ${{ github.event_name == 'pull_request' && !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
@@ -262,6 +264,7 @@ jobs:
           retention-days: 30
 
       - name: Run Flow Tests for Modified Flows
+        if: github.event_name == 'pull_request'
         run: |
           if [ "${{ github.event_name }}" == "pull_request" ]; then
             BASE="origin/${{ github.base_ref }}"
@@ -293,10 +296,10 @@ jobs:
             # On a PR (validate only) a new flow/test is not in the org yet,
             # so skip it; it runs after the merge deploys it.
             TEST_NAMES=$(for t in $TEST_FILES; do echo "'$(basename "$t" .flowtest-meta.xml)'"; done | paste -sd, -)
-            IN_ORG=$(sf data query --use-tooling-api --target-org target-org --json \
+            IN_ORG=$(sf data query --use-tooling-api --target-org "$SCRATCH_ALIAS" --json \
               --query "SELECT Id FROM FlowTest WHERE DeveloperName IN ($TEST_NAMES)" | jq '.result.totalSize // 0')
             if [ "$IN_ORG" -eq 0 ]; then
-              echo "⚠️  $FLOW_NAME has no flow tests in the ${{ env.ENV_NAME }} org yet. Skipping; they will run after deployment."
+              echo "⚠️  $FLOW_NAME has no flow tests in the scratch org (check the deploy step). Skipping."
               continue
             fi
 
@@ -304,7 +307,7 @@ jobs:
             # record FlowTestCoverage, so the coverage check would see 0%.
             echo "🧪 Running flow tests for: $FLOW_NAME"
             RUN_ID=$(sf flow run test \
-                --target-org target-org \
+                --target-org "$SCRATCH_ALIAS" \
                 --test-level RunSpecifiedTests \
                 --class-names "$FLOW_NAME" \
                 --code-coverage \
@@ -318,7 +321,7 @@ jobs:
             # Wait for the test run to finish, up to 10 minutes
             STATUS=""
             for i in $(seq 1 60); do
-              STATUS=$(sf data query --target-org target-org --json \
+              STATUS=$(sf data query --target-org "$SCRATCH_ALIAS" --json \
                 --query "SELECT Status FROM ApexTestRunResult WHERE AsyncApexJobId = '$RUN_ID'" | jq -r '.result.records[0].Status // empty')
               case "$STATUS" in Completed|Failed|Aborted) break ;; esac
               sleep 10
@@ -329,8 +332,8 @@ jobs:
               continue
             fi
 
-            sf flow get test --target-org target-org --test-run-id "$RUN_ID" --result-format human
-            FAILING=$(sf flow get test --target-org target-org --test-run-id "$RUN_ID" --json | jq '.result.summary.failing // 1')
+            sf flow get test --target-org "$SCRATCH_ALIAS" --test-run-id "$RUN_ID" --result-format human
+            FAILING=$(sf flow get test --target-org "$SCRATCH_ALIAS" --test-run-id "$RUN_ID" --json | jq '.result.summary.failing // 1')
             if [ "$FAILING" -ne 0 ]; then
               FAILED=1
             fi
@@ -346,6 +349,7 @@ jobs:
       # objects FlowTestCoverage / FlowElementTestCoverage, which is the same
       # data Salesforce uses for its 75% flow coverage rule.
       - name: Check Flow Coverage (min 75%)
+        if: github.event_name == 'pull_request'
         env:
           MIN_FLOW_COVERAGE: 75
         run: |
@@ -364,7 +368,7 @@ jobs:
             exit 0
           fi
 
-          tq() { sf data query --use-tooling-api --target-org target-org --json --query "$1" | jq -c '.result.records'; }
+          tq() { sf data query --use-tooling-api --target-org "$SCRATCH_ALIAS" --json --query "$1" | jq -c '.result.records'; }
 
           FAILED=0
           for FILE in $CHANGED_FLOWS; do
@@ -381,7 +385,7 @@ jobs:
               VERSION_ID=$(tq "SELECT Id FROM Flow WHERE Definition.DeveloperName = '$FLOW_NAME' ORDER BY VersionNumber DESC LIMIT 1" | jq -r '.[0].Id // empty')
             fi
             if [ -z "$VERSION_ID" ]; then
-              echo "⚠️  $FLOW_NAME not found in ${{ env.ENV_NAME }} org (new flow). Coverage can only be measured after it is deployed."
+              echo "⚠️  $FLOW_NAME not found in the scratch org (check the deploy step). Skipping coverage."
               continue
             fi
 
