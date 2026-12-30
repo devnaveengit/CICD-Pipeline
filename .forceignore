@@ -26,7 +26,7 @@ node_modules/
 # Standard apps the scratch org does not allow to be created
 **/applications/standard__HVSConsole.app-meta.xml
 **/applications/standard__LightningSales.app-meta.xml
-**/applications/standard__LightningSalesConsole.app-meta.xml
+
 
 # Apps with logoVersion but no logo
 **/applications/Inside_Sales.app-meta.xml
