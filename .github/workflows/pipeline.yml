@@ -570,14 +570,3 @@ jobs:
           else
             echo "No destructive changes found. Skipping."
           fi
-
-      # Always delete the scratch org, even when an earlier step failed,
-      # so it does not use up the Dev Hub's active scratch org limit.
-      - name: Delete Scratch Org
-        if: ${{ always() && github.event_name == 'pull_request' }}
-        run: |
-          if sf org display --target-org "$SCRATCH_ALIAS" --json > /dev/null 2>&1; then
-            sf org delete scratch --target-org "$SCRATCH_ALIAS" --no-prompt
-          else
-            echo "No scratch org '$SCRATCH_ALIAS' to delete."
-          fi

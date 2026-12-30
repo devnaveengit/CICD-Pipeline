@@ -68,3 +68,9 @@ node_modules/
 **/flowDefinitions/**
 **/profilePasswordPolicies/**
 **/profileSessionSettings/**
+
+
+**/flexipages/LightningSalesConsole_UtilityBar.flexipage-meta.xml
+**/flexipages/LightningSales_UtilityBar.flexipage-meta.xml
+**/permissionsetgroups/force__*
+**/permissionsets/sfdcInternalInt__*
