@@ -1,5 +1,5 @@
 {
   "orgName": "Demo company",
   "sourceOrg": "00DdN000016CCB8",
-  "features": ["SalesConsole", "LightningSalesConsole"]
+  "features": ["LightningSalesConsole"]
 }
