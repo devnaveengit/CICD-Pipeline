@@ -88,7 +88,7 @@
     <processType>AutoLaunchedFlow</processType>
     <recordUpdates>
         <name>Update_Industry_to_Agriculture</name>
-        <label>Update Industry to Agriculture</label>
+        <label>Update Industry to Agriculture1</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
